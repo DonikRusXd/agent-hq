@@ -58,17 +58,21 @@ def db_path(data_dir):
     path = plain_filesystem_path(local_path(data_dir) / "board.sqlite3")
     if not path.is_file():
         raise BundleError("No existing board.sqlite3 in the selected directory.")
-    # For a live WAL board, only use the writer's existing sidecars. Without
-    # them SQLite may create a shared-memory index even with mode=ro. Never use
-    # immutable=1 on a live database: it can miss committed WAL transactions.
+    # HQ uses the default rollback journal. SQLite can create/rebuild WAL
+    # sidecars despite mode=ro, including if the last writer exits after a
+    # preflight check. Refuse WAL rather than create ancillary files or use
+    # immutable=1, which can silently miss committed updates on live boards.
     with path.open("rb") as db:
         header = db.read(100)
     if len(header) != 100 or header[:16] != b"SQLite format 3\x00":
         raise BundleError("Not a populated SQLite board.")
-    for suffix in ("-journal", "-wal", "-shm"):
+    if header[18:20] != b"\x01\x01":
+        raise BundleError("Export requires the normal rollback-journal board; WAL is unsupported.")
+    plain_filesystem_path(Path(f"{path}-journal"))
+    for suffix in ("-wal", "-shm"):
         sidecar = plain_filesystem_path(Path(f"{path}{suffix}"))
-        if header[18:20] == b"\x02\x02" and suffix != "-journal" and not sidecar.is_file():
-            raise BundleError("WAL sidecars are absent; open the board normally and retry.")
+        if sidecar.exists():
+            raise BundleError("WAL sidecars are present. Do not remove them to force an export.")
     return path
 
 

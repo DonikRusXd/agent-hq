@@ -171,16 +171,31 @@ class BundleTests(unittest.TestCase):
         self.assertRaises(bundle.BundleError, bundle.read_bundle, self.data, PROJECT)
         self.assertEqual(before, set(self.data.iterdir()))
 
+    def test_live_wal_is_refused_before_any_sqlite_connection(self):
+        with closing(sqlite3.connect(self.path)) as writer, writer:
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.execute("UPDATE tasks SET status='in_review' WHERE id=?", (B,))
+            writer.commit()
+            before = {p.name: p.read_bytes() for p in self.data.iterdir()}
+            self.assertTrue({"board.sqlite3-wal", "board.sqlite3-shm"} <= set(before))
+            with patch.object(bundle.sqlite3, "connect") as connect:
+                self.assertRaises(bundle.BundleError, bundle.read_bundle, self.data, PROJECT)
+                connect.assert_not_called()
+            self.assertEqual(before, {p.name: p.read_bytes() for p in self.data.iterdir()})
+
     def test_real_two_connection_snapshot_during_concurrent_commit(self):
-        # Force a commit exactly between the reader's tasks and events SELECTs;
-        # accepting either a stale status or a future review would be a torn handoff.
+        # A normal rollback writer changes the second task and attempts to
+        # commit between the reader's SELECTs. SQLite postpones that commit
+        # until the reader closes its consistent snapshot.
         connect = sqlite3.connect
-        writer = connect(self.path, check_same_thread=False)
+        writer = connect(self.path, timeout=10, check_same_thread=False)
         self.addCleanup(writer.close)
-        writer.execute("PRAGMA journal_mode=WAL")
+        self.assertEqual(writer.execute("PRAGMA journal_mode").fetchone()[0], "delete")
         writer.execute("UPDATE tasks SET status='in_review' WHERE id=?", (B,))
         writer.commit()
-        switch, committed, failures = threading.Event(), threading.Event(), []
+        switch, committed, commit_started = threading.Event(), threading.Event(), threading.Event()
+        failures, observed = [], []
+        writer.set_trace_callback(lambda sql: commit_started.set() if sql == "COMMIT" else None)
 
         def write():
             if not switch.wait(5):
@@ -204,7 +219,7 @@ class BundleTests(unittest.TestCase):
                 def callback(sql):
                     if sql.startswith("SELECT e.task_id"):
                         switch.set()
-                        committed.wait(5)
+                        observed.append((commit_started.wait(5), committed.is_set()))
 
                 conn.set_trace_callback(callback)
                 return conn
@@ -212,8 +227,9 @@ class BundleTests(unittest.TestCase):
                 first = bundle.read_bundle(self.data, PROJECT, [B])["tasks"][0]
         finally:
             switch.set()
-            worker.join(6)
+            worker.join(12)
         self.assertFalse(worker.is_alive())
+        self.assertEqual(observed, [(True, False)])
         self.assertTrue(committed.is_set())
         self.assertEqual(failures, [])
         self.assertEqual((first["status"], first["recent_reviews"]), ("in_review", []))

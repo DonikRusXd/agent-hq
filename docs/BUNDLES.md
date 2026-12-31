@@ -44,7 +44,7 @@ If you export only the second ID, its `depends_on_selected` is empty and `depend
 ## Operational details
 
 - Opens the existing SQLite file via `mode=ro` plus `query_only`, without importing the board's mutating schema initializer. A single SQLite read transaction gives all fields the same committed snapshot, including when a writer commits mid-export.
-- Supports a normal local rollback-journal board and a live WAL board with its existing `-wal`/`-shm` sidecars. If WAL sidecars are absent, open the board normally and retry; the exporter won't create them or ignore pending WAL commits. Do not move or remove sidecars while the board is open.
+- Supports HQ's normal local rollback-journal board, including concurrent updates. WAL-mode databases and lingering WAL sidecars are explicitly refused: SQLite can create or rebuild sidecars even with a read-only connection. Do not switch journal modes, replace the database, or remove its sidecars during export. The exporter does not migrate, repair or convert databases.
 - Use an ordinary local folder, not cloud-synced/network-mounted storage. UNC/mapped Windows network drives, symlinks and junctions aren't supported. On POSIX, selecting local rather than network-mounted storage is the operator's responsibility.
 - No external packages or model/API calls, no generated timestamps, no automatic publishing. Unchanged inputs and flags give identical bytes. A missing database, unsupported schema, unknown selection, or failed read exits nonzero rather than returning a partial handoff.
 - To run the isolated synthetic checks: `python -m unittest discover -s tests -p test_bundle.py -v`.
