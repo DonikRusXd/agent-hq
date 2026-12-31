@@ -535,3 +535,424 @@ dialog::backdrop { background:rgb(0 0 0 / 82%); }
 @media(min-width:761px) { .mission-hero { padding-top:3.6rem;padding-bottom:0; } }
 .mission-scene[data-stale=true] .mission-kicker { color:var(--amber); }
 .mission-scene[data-stale=true] .signal-dot { background:var(--amber);box-shadow:none; }
+
+/* Appearance is independent of the task snapshot. The default DonDive visual
+   grammar is untouched; Mac modes share this same accessible, real workboard. */
+.icon-definitions { position:absolute;width:0;height:0;overflow:hidden;pointer-events:none; }
+.mac-icon,.mac-brand-sub { display:none; }
+:root[data-theme=dondive] .brand-word { text-transform:uppercase; }
+.appearance { min-width:0;display:flex;align-items:center;gap:.35rem; }
+.appearance>span { display:flex;align-items:center;gap:.4rem; }
+.appearance-caption { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0; }
+.appearance select { min-height:2.25rem;width:auto;max-width:8.15rem;padding:.3rem .4rem;font-size:.73rem;letter-spacing:0;border-radius:999px;color:var(--text);background:var(--surface); }
+@media(min-width:761px) and (max-width:1060px){
+  :root[data-theme=dondive] .mast-inner { grid-template-columns:auto minmax(0,1fr) auto;gap:.55rem; }
+  :root[data-theme=dondive] .mission-nav { gap:clamp(.45rem,1.4vw,1rem); }
+  :root[data-theme=dondive] .mission-nav button { letter-spacing:.08em; }
+  :root[data-theme=dondive] .mast .local { display:none; }
+}
+@media(max-width:760px){
+  .appearance select { min-height:2.3rem;max-width:7.1rem; }
+  .mast .local { display:none; }
+  :root[data-theme=dondive] .mast-actions { gap:.3rem; }
+}
+@media(max-width:390px){
+  .appearance select { max-width:6.3rem;font-size:.69rem;padding-inline:.3rem; }
+  :root[data-theme=dondive] .mast .brand { letter-spacing:.16em; }
+}
+
+/* A restrained, native-inspired light/dark workspace. Original vector symbols
+   and CSS only (no Apple marks, private assets, remote fonts or blurring). */
+:root[data-theme^=mac-] {
+  color-scheme:light;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --bg:#f1f1f3; --surface:#fff; --deep:#f6f6f7; --raised:#eeeef1;
+  --sidebar:#e9e9ec; --sidebar-end:#e5e5e8; --line:#d8d8dd; --control:#9398a1;
+  --text:#242529; --muted:#42454b; --dim:#565b64;
+  --accent:#225cae; --accent-bg:#2463c3; --accent-hover:#1c4fa0; --accent-ink:#fff;
+  --accent-soft:#e6edf7; --select-line:#b4c4db; --focus:#185ec8;
+  --amber:#835008; --blue:#1f57ac; --violet:#6b41a3; --red:#a52c3a; --green:#23633b;
+  --warning-surface:#fff6e5; --warning-line:#e5c99b; --review-surface:#f2ecff; --review-line:#d6c4f0;
+  --done-surface:#e9f5ed; --done-line:#b6d8c2; --hover:#eaeaec; --shadow:0 1px 2px #20242a0c,0 4px 14px #20242a08;
+  --sidebar-width:12.8rem; --radius:.85rem;
+}
+:root[data-theme=mac-dark] {
+  color-scheme:dark;
+  --bg:#1b1b1e; --surface:#27272b; --deep:#222226; --raised:#303036;
+  --sidebar:#29292e; --sidebar-end:#242428; --line:#45454d; --control:#737780;
+  --text:#f4f4f6; --muted:#d2d2d8; --dim:#bcbcc5;
+  --accent:#afd0fa; --accent-bg:#80adf0; --accent-hover:#a0c5fa; --accent-ink:#152746;
+  --accent-soft:#39465a; --select-line:#566880; --focus:#acd0ff;
+  --amber:#ffd991; --blue:#adcbff; --violet:#d8c3ff; --red:#ffb5bf; --green:#a0e0b3;
+  --warning-surface:#342c23; --warning-line:#775c3c; --review-surface:#2d273c; --review-line:#66568a;
+  --done-surface:#26382e; --done-line:#526d5a; --hover:#35353d; --shadow:0 1px 2px #0003,0 4px 14px #0002;
+}
+@media(prefers-color-scheme:dark){
+  :root[data-theme=mac-system] {
+    color-scheme:dark;
+    --bg:#1b1b1e; --surface:#27272b; --deep:#222226; --raised:#303036;
+    --sidebar:#29292e; --sidebar-end:#242428; --line:#45454d; --control:#737780;
+    --text:#f4f4f6; --muted:#d2d2d8; --dim:#bcbcc5;
+    --accent:#afd0fa; --accent-bg:#80adf0; --accent-hover:#a0c5fa; --accent-ink:#152746;
+    --accent-soft:#39465a; --select-line:#566880; --focus:#acd0ff;
+    --amber:#ffd991; --blue:#adcbff; --violet:#d8c3ff; --red:#ffb5bf; --green:#a0e0b3;
+    --warning-surface:#342c23; --warning-line:#775c3c; --review-surface:#2d273c; --review-line:#66568a;
+    --done-surface:#26382e; --done-line:#526d5a; --hover:#35353d; --shadow:0 1px 2px #0003,0 4px 14px #0002;
+  }
+}
+:root[data-theme^=mac-] body { background:var(--bg);color:var(--text); }
+:root[data-theme^=mac-] .night-backdrop { display:none; }
+:root[data-theme^=mac-] .mac-icon { display:inline-block;width:1.03rem;height:1.03rem;vertical-align:-.14em;flex:none;margin-right:.36rem; }
+:root[data-theme^=mac-] .dondive-glyph { display:none; }
+:root[data-theme^=mac-] .brand { color:var(--text);font:680 1.18rem/1.15 system-ui,sans-serif;letter-spacing:-.055em;gap:.52rem; }
+:root[data-theme^=mac-] .brand-icon { width:2.15rem;height:2.15rem;box-sizing:border-box;border-radius:.72rem;padding:.18rem;margin:0;color:var(--accent-ink);background:var(--accent-bg); }
+:root[data-theme^=mac-] .brand-word { display:block; }
+:root[data-theme^=mac-] .mac-brand-sub { display:block;color:var(--dim);font:500 .68rem/1.5 system-ui,sans-serif;letter-spacing:0;margin-top:.15rem; }
+:root[data-theme^=mac-] .mast { background:linear-gradient(155deg,var(--sidebar),var(--sidebar-end));border:0;border-bottom:1px solid var(--line); }
+:root[data-theme^=mac-] .mast-inner { min-height:4.35rem;gap:.7rem; }
+:root[data-theme^=mac-] .mast-actions { gap:.4rem; }
+:root[data-theme^=mac-] .mission-nav { gap:.25rem; }
+:root[data-theme^=mac-] .mission-nav button { color:var(--muted);font:620 .83rem/1.35 system-ui,sans-serif;text-transform:none;letter-spacing:0;border-radius:.5rem;background:transparent;border:1px solid transparent;padding:.48rem .62rem;min-height:2.4rem;display:flex;align-items:center;justify-content:flex-start;gap:.45rem;box-shadow:none; }
+:root[data-theme^=mac-] .mission-nav button .mac-icon { margin:0;width:1.15rem;height:1.15rem; }
+:root[data-theme^=mac-] .mission-nav button[aria-current] { background:var(--accent-soft);color:var(--accent);border-color:var(--select-line); }
+:root[data-theme^=mac-] .mission-nav button[aria-current]::after { display:none; }
+:root[data-theme^=mac-] .mission-nav button:not(:disabled):hover { background:var(--hover);color:var(--text);border-color:var(--line); }
+:root[data-theme^=mac-] .mission-nav button[aria-current]:not(:disabled):hover { color:var(--accent);background:var(--accent-soft);border-color:var(--select-line); }
+:root[data-theme^=mac-] .local { font-size:.76rem;font-weight:650;color:var(--green); }
+:root[data-theme^=mac-] .local::before,:root[data-theme^=mac-] .signal-dot { background:var(--green);border:0;box-shadow:none; }
+:root[data-theme^=mac-] .appearance select { border-radius:.48rem;font:550 .76rem/1.3 system-ui,sans-serif;min-height:2.15rem; }
+:root[data-theme^=mac-] .appearance .mac-icon { margin-right:0; }
+:root[data-theme^=mac-] #shortcuts { color:var(--muted); }
+:root[data-theme^=mac-] #shortcuts kbd { display:none; }
+:root[data-theme^=mac-] #shortcuts .mac-icon { margin:0;width:1.2rem;height:1.2rem; }
+:root[data-theme^=mac-] #refresh { display:flex;align-items:center;justify-content:center;gap:.3rem; }
+:root[data-theme^=mac-] #refresh .mac-icon { margin:0; }
+:root[data-theme^=mac-] .shell,:root[data-theme^=mac-] footer { max-width:100rem;padding-inline:clamp(.85rem,2vw,2.25rem); }
+:root[data-theme^=mac-] .shell { padding-top:1.2rem; }
+:root[data-theme^=mac-] footer { color:var(--dim);font:500 .69rem/1.5 system-ui,sans-serif;letter-spacing:0;border:0;padding-top:1.1rem;padding-bottom:1.45rem; }
+:root[data-theme^=mac-] :is(button,input,textarea,select) { border-color:var(--control);border-radius:.5rem; }
+:root[data-theme^=mac-] button { color:var(--text);background:var(--surface);font-weight:600;box-shadow:0 1px 1px #00000009; }
+:root[data-theme^=mac-] button:not(:disabled):hover { background:var(--hover);border-color:var(--select-line); }
+:root[data-theme^=mac-] :is(button.primary,button.primary-soft) { color:var(--accent-ink);background:var(--accent-bg);border-color:var(--accent-bg);font-weight:650; }
+:root[data-theme^=mac-] :is(button.primary,button.primary-soft):not(:disabled):hover { background:var(--accent-hover);border-color:var(--accent-hover); }
+:root[data-theme^=mac-] button.quiet { background:transparent;color:var(--accent);border-color:transparent;box-shadow:none; }
+:root[data-theme^=mac-] button.danger { color:var(--red);border-color:var(--control); }
+:root[data-theme^=mac-] button:disabled { opacity:.55; }
+:root[data-theme^=mac-] :is(input,select,textarea) { background:var(--surface);color:var(--text); }
+:root[data-theme^=mac-] :is(input,textarea)::placeholder { color:var(--dim); }
+:root[data-theme^=mac-] :where(a,button,input,textarea,select,summary,[tabindex="-1"]):focus-visible { outline:2px solid var(--focus);outline-offset:3px; }
+:root[data-theme^=mac-] .skip { color:var(--accent-ink);background:var(--accent-bg); }
+:root[data-theme^=mac-] kbd { color:inherit;border-color:currentColor;opacity:.85;font-size:.65rem; }
+:root[data-theme^=mac-] :is(.kicker,.mission-kicker,.mission-micro,.tag) { font:650 .69rem/1.4 system-ui,sans-serif;letter-spacing:.08em;color:var(--dim); }
+:root[data-theme^=mac-] .mission-scene { min-height:0;display:block; }
+:root[data-theme^=mac-] .mission-grid { display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:1.15rem;align-items:stretch;padding:0; }
+:root[data-theme^=mac-] .mission-hero,:root[data-theme^=mac-] .mission-events { min-width:0;border:1px solid var(--line);border-radius:1rem;box-shadow:var(--shadow);background:var(--surface);padding:clamp(1.2rem,3vw,2.1rem);align-self:stretch; }
+:root[data-theme^=mac-] .mission-hero { display:flex;flex-direction:column;justify-content:center;min-height:23rem;background:radial-gradient(ellipse at 95% 4%,var(--accent-soft),transparent 62%),var(--surface); }
+:root[data-theme^=mac-] .mission-number { color:var(--text);display:block;height:auto;margin:.7rem 0 0;font:680 clamp(4.5rem,8.3vw,7.2rem)/.98 system-ui,sans-serif;letter-spacing:-.065em; }
+:root[data-theme^=mac-] .mission-number .sr-only { position:static!important;width:auto;height:auto;clip-path:none;margin:0;overflow-wrap:anywhere;white-space:normal; }
+:root[data-theme^=mac-] .mission-number .mission-digits { display:none; }
+:root[data-theme^=mac-] .mission-number[data-digits="3"] { font-size:clamp(3.8rem,7vw,6.4rem);height:auto; }
+:root[data-theme^=mac-] .mission-number[data-digits="4"],:root[data-theme^=mac-] .mission-number[data-digits="5"],:root[data-theme^=mac-] .mission-number[data-digits="6"] { height:auto;font-size:clamp(3rem,5.5vw,4.8rem); }
+:root[data-theme^=mac-] .mission-count-label { margin-top:.42rem;color:var(--text);font:650 clamp(1.15rem,2.35vw,1.65rem)/1.25 system-ui,sans-serif;letter-spacing:-.035em; }
+:root[data-theme^=mac-] .mission-summary { font-size:.93rem;line-height:1.5;color:var(--muted);margin-top:.5rem; }
+:root[data-theme^=mac-] .mission-actions { margin:1.25rem 0 .85rem;gap:.5rem; }
+:root[data-theme^=mac-] .mission-actions button { min-height:2.6rem;padding:.48rem .8rem; }
+:root[data-theme^=mac-] .mission-actions button .trailing-icon { margin-left:.28rem;margin-right:0;width:.9rem;height:.9rem; }
+:root[data-theme^=mac-] .mission-actions button span { margin-left:0; }
+:root[data-theme^=mac-] .mission-note { color:var(--dim);font-size:.79rem; }
+:root[data-theme^=mac-] .mission-events { display:flex;flex-direction:column; }
+:root[data-theme^=mac-] .mission-events>h2 { color:var(--text);font:700 1.15rem/1.25 system-ui,sans-serif;letter-spacing:-.04em;text-transform:none;margin-bottom:.25rem; }
+:root[data-theme^=mac-] .mission-timeline { border:0;margin:.8rem 0 .5rem;padding:0;flex:1; }
+:root[data-theme^=mac-] .mission-timeline li { grid-template-columns:4.3rem minmax(0,1fr);margin:0;padding:.55rem 0;border-top:1px solid var(--line);gap:.7rem;min-height:3.3rem; }
+:root[data-theme^=mac-] .mission-timeline li::after { display:none; }
+:root[data-theme^=mac-] .mission-timeline time { text-align:left;color:var(--dim);font-size:.75rem; }
+:root[data-theme^=mac-] .mission-event-link { font:650 .88rem/1.4 system-ui,sans-serif;letter-spacing:0;color:var(--accent);background:transparent;border:0;box-shadow:none;border-radius:.25rem; }
+:root[data-theme^=mac-] .mission-event-link:not(:disabled):hover { color:var(--accent);text-decoration:underline;background:transparent; }
+:root[data-theme^=mac-] .mission-event-body>span { color:var(--dim);font-size:.73rem; }
+:root[data-theme^=mac-] #mission-journal { align-self:flex-start;min-height:2.25rem;padding:.3rem .35rem;color:var(--accent); }
+:root[data-theme^=mac-] .mission-dock { background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:1rem 1.1rem .45rem;margin-top:1.15rem;box-shadow:var(--shadow); }
+:root[data-theme^=mac-] .mission-stage { border-color:var(--line);padding:0 .8rem; }
+:root[data-theme^=mac-] .mission-stage small { color:var(--dim);font:600 .75rem/1.25 system-ui,sans-serif;letter-spacing:0;text-transform:none; }
+:root[data-theme^=mac-] .mission-stage strong { color:var(--text);font:650 clamp(1.5rem,3.4vw,2.5rem)/1.35 system-ui,sans-serif;letter-spacing:-.05em; }
+:root[data-theme^=mac-] .mission-stage:first-child strong { color:var(--accent); }
+:root[data-theme^=mac-] #mission-status { margin:.65rem 0 .35rem;color:var(--dim); }
+:root[data-theme^=mac-] #mission-status.error { color:var(--red); }
+:root[data-theme^=mac-] .mission-scene[data-stale=true] .mission-kicker { color:var(--amber); }
+:root[data-theme^=mac-] .mission-scene[data-stale=true] .signal-dot { background:var(--amber); }
+:root[data-theme^=mac-] .hero { padding:.1rem 0 .85rem;gap:.65rem; }
+:root[data-theme^=mac-] .hero h1 { font:690 clamp(1.95rem,3vw,2.55rem)/1.12 system-ui,sans-serif;letter-spacing:-.045em;color:var(--text); }
+:root[data-theme^=mac-] .hero p:not(.kicker) { color:var(--dim);font-size:.86rem; }
+:root[data-theme^=mac-] .hero-actions button { min-height:2.45rem; }
+:root[data-theme^=mac-] .metrics { border:1px solid var(--line);background:var(--surface);border-radius:.75rem;padding:.6rem .8rem;box-shadow:var(--shadow); }
+:root[data-theme^=mac-] .metric { border-color:var(--line);padding:.25rem .85rem; }
+:root[data-theme^=mac-] .metric small { color:var(--dim);font:600 .72rem/1.4 system-ui,sans-serif;text-transform:none;letter-spacing:0; }
+:root[data-theme^=mac-] .metric strong { color:var(--text);font:670 1.75rem/1.18 system-ui,sans-serif;letter-spacing:-.05em; }
+:root[data-theme^=mac-] .metric-ready strong { color:var(--accent); }
+:root[data-theme^=mac-] .sync { border:0;color:var(--dim);min-height:2.35rem; }
+:root[data-theme^=mac-] .sync[data-stale=true] { border-bottom:2px solid var(--amber); }
+:root[data-theme^=mac-] #workspace { border:1px solid var(--line);border-radius:.9rem;background:var(--surface);box-shadow:var(--shadow); }
+:root[data-theme^=mac-] .rail { border-right:1px solid var(--line);padding:.85rem .55rem;background:var(--deep);border-radius:.9rem 0 0 .9rem; }
+:root[data-theme^=mac-] .rail-section { border-color:var(--line);margin-bottom:.7rem;padding-bottom:.7rem; }
+:root[data-theme^=mac-] .rail-section h2 { color:var(--dim);font:650 .7rem/1.4 system-ui,sans-serif;letter-spacing:.055em;padding-inline:.35rem; }
+:root[data-theme^=mac-] .rail-section>.hint { padding-inline:.35rem; }
+:root[data-theme^=mac-] .rail-button { background:transparent;border:1px solid transparent;box-shadow:none;border-radius:.42rem;color:var(--muted);font-weight:550;padding:.35rem .46rem;min-height:2.05rem; }
+:root[data-theme^=mac-] .rail-button[aria-pressed=true] { background:var(--accent-soft);border:1px solid var(--select-line);color:var(--accent);font-weight:650; }
+:root[data-theme^=mac-] .rail-button[aria-pressed=true] span:last-child { color:var(--accent); }
+:root[data-theme^=mac-] .rail-help { padding-inline:.35rem; }
+:root[data-theme^=mac-] .panel { background:transparent;border:0;padding:1.05rem 1rem; }
+:root[data-theme^=mac-] .inspector { border-left:1px solid var(--line);border-radius:0 .9rem .9rem 0;background:var(--deep); }
+:root[data-theme^=mac-] .panel-head h2,:root[data-theme^=mac-] .inspector h2 { color:var(--text);font:690 1.34rem/1.25 system-ui,sans-serif;letter-spacing:-.04em; }
+:root[data-theme^=mac-] .inspector h2 { font-size:1.55rem; }
+:root[data-theme^=mac-] #next { color:var(--accent);background:var(--accent-soft);border-color:var(--select-line);font-weight:650; }
+:root[data-theme^=mac-] #next:not(:disabled):hover { color:var(--accent);background:var(--hover);border-color:var(--accent); }
+:root[data-theme^=mac-] label { color:var(--muted);font-size:.73rem;font-weight:600;letter-spacing:0; }
+:root[data-theme^=mac-] .search-icon { position:absolute;left:.65rem;bottom:.72rem;color:var(--dim);margin:0; }
+:root[data-theme^=mac-] #search { padding-left:2.08rem; }
+:root[data-theme^=mac-] .view-settings { border-bottom:1px solid var(--line); }
+:root[data-theme^=mac-] .view-settings summary { font-weight:620;color:var(--muted); }
+:root[data-theme^=mac-] .group-head { border-bottom:1px solid var(--line);padding:.5rem .45rem .38rem; }
+:root[data-theme^=mac-] .group-head h3 { font:650 .75rem/1.4 system-ui,sans-serif;text-transform:none;letter-spacing:0;color:var(--dim); }
+:root[data-theme^=mac-] .card { background:transparent;border:1px solid transparent;border-bottom:1px solid var(--line);border-radius:.45rem;box-shadow:none;padding:.58rem .52rem;margin:.08rem 0; }
+:root[data-theme^=mac-] .card[aria-pressed=true] { background:var(--accent-soft);border:1px solid var(--select-line);box-shadow:inset 3px 0 var(--accent-bg); }
+:root[data-theme^=mac-] .card[aria-pressed=true]:not(:disabled):hover { background:var(--accent-soft);border-color:var(--focus); }
+:root[data-theme^=mac-] .task-line strong { color:var(--text);font:650 .91rem/1.4 system-ui,sans-serif; }
+:root[data-theme^=mac-] .card-meta { color:var(--dim);font-weight:500; }
+:root[data-theme^=mac-] .readiness { color:var(--green);font-weight:600; }
+:root[data-theme^=mac-] .readiness-waiting { color:var(--amber); }
+:root[data-theme^=mac-] .task-phase { font:650 .67rem/1.25 system-ui,sans-serif;text-transform:none;letter-spacing:0;color:var(--dim);padding:.22rem .42rem;background:var(--raised);border:0;border-radius:.3rem; }
+:root[data-theme^=mac-] .task-phase::before { margin-right:.3rem;border-color:currentColor;vertical-align:.06rem;box-shadow:none; }
+:root[data-theme^=mac-] .phase-claimed { color:var(--blue);background:var(--accent-soft); }
+:root[data-theme^=mac-] .phase-in_review { color:var(--violet);background:var(--review-surface); }
+:root[data-theme^=mac-] .phase-done { color:var(--green);background:var(--done-surface); }
+:root[data-theme^=mac-] :is(.phase-claimed,.phase-done)::before { background:currentColor;box-shadow:none; }
+:root[data-theme^=mac-] .phase-blocked { color:var(--amber);background:var(--warning-surface); }
+:root[data-theme^=mac-] .phase-cancelled { color:var(--red); }
+:root[data-theme^=mac-] .meta-grid { border-color:var(--line); }
+:root[data-theme^=mac-] .meta-item { border-color:var(--line); }
+:root[data-theme^=mac-] .meta-item small { color:var(--dim);font-weight:600;text-transform:none;letter-spacing:0;font-size:.7rem; }
+:root[data-theme^=mac-] .meta-item strong { font-weight:650;color:var(--text); }
+:root[data-theme^=mac-] .action-panel,:root[data-theme^=mac-] .action-panel.waiting,:root[data-theme^=mac-] .action-panel.review,:root[data-theme^=mac-] .action-panel.complete { border:1px solid var(--select-line);border-radius:.7rem;padding:.83rem;background:var(--surface); }
+:root[data-theme^=mac-] .action-panel.waiting { background:var(--warning-surface);border-color:var(--warning-line); }
+:root[data-theme^=mac-] .action-panel.review { background:var(--review-surface);border-color:var(--review-line); }
+:root[data-theme^=mac-] .action-panel.complete { background:var(--done-surface);border-color:var(--done-line); }
+:root[data-theme^=mac-] .action-panel h3 { color:var(--accent);font:680 1.03rem/1.35 system-ui,sans-serif;letter-spacing:-.025em; }
+:root[data-theme^=mac-] .action-panel.waiting h3 { color:var(--amber); }
+:root[data-theme^=mac-] .action-panel.review h3 { color:var(--violet); }
+:root[data-theme^=mac-] .action-panel.complete h3 { color:var(--green); }
+:root[data-theme^=mac-] .result-block { border-left:2px solid var(--line);background:var(--surface);padding:.6rem .7rem; }
+:root[data-theme^=mac-] .inspector .section { border-color:var(--line); }
+:root[data-theme^=mac-] .section h3 { color:var(--text);font-weight:680; }
+:root[data-theme^=mac-] .scope-list li { color:var(--muted);background:var(--surface);border-color:var(--control);border-radius:.37rem; }
+:root[data-theme^=mac-] :is(.relations,.task-timeline,#events) { border-color:var(--control); }
+:root[data-theme^=mac-] :is(.relations,.task-timeline) li::before { background:var(--control); }
+:root[data-theme^=mac-] .relation { color:var(--text);border:0;border-bottom:1px solid var(--line);border-radius:.3rem;background:transparent;box-shadow:none; }
+:root[data-theme^=mac-] .relation:hover { background:var(--hover)!important; }
+:root[data-theme^=mac-] .empty-box { border:1px dashed var(--control);border-radius:.7rem;background:var(--deep);padding:1rem; }
+:root[data-theme^=mac-] .inspector-empty .empty-mark { color:var(--accent);background:var(--accent-soft);border:1px solid var(--select-line);border-radius:.6rem; }
+:root[data-theme^=mac-] .journal { background:var(--surface);border:1px solid var(--line);border-radius:.85rem;padding:.8rem 1rem;margin-top:1rem;box-shadow:var(--shadow); }
+:root[data-theme^=mac-] .journal summary { font-weight:650; }
+:root[data-theme^=mac-] dialog { color:var(--text);background:var(--surface);border:1px solid var(--control);border-radius:1.05rem;box-shadow:0 1rem 3rem #0004; }
+:root[data-theme^=mac-] dialog::backdrop { background:#101b3070; }
+:root[data-theme^=mac-] .dialog-inner>.panel-head,:root[data-theme^=mac-] .dialog-inner form .form-actions { background:var(--surface); }
+:root[data-theme^=mac-] .form-note { color:var(--muted);background:var(--accent-soft);border-left:2px solid var(--accent-bg); }
+:root[data-theme^=mac-] .constraint-box,:root[data-theme^=mac-] .dependency-item,:root[data-theme^=mac-] .filter-alert { border-color:var(--line); }
+:root[data-theme^=mac-] .dependency-item { background:var(--deep); }
+:root[data-theme^=mac-] #handoff-output { color:var(--text);background:var(--deep); }
+:root[data-theme^=mac-] .mobile-summary { background:var(--surface);border:1px solid var(--line);border-radius:.48rem;padding:.4rem .55rem; }
+:root[data-theme^=mac-] #filter-toggle { text-align:left;background:var(--deep);border-color:var(--control);border-radius:.48rem; }
+:root[data-theme^=mac-] #filter-toggle[aria-expanded=true] { border-color:var(--focus); }
+:root[data-theme^=mac-] .id-line button { color:var(--accent); }
+:root[data-theme^=mac-] .back { color:var(--accent); }
+
+/* Desktop application rail. At narrower widths the identical navigation reflows
+   to the top; no reparenting of a selected task, form, or search state. */
+@media(min-width:1160px){
+  :root[data-theme^=mac-] body { padding-left:var(--sidebar-width); }
+  :root[data-theme^=mac-] .mast { position:fixed;top:0;bottom:0;left:0;width:var(--sidebar-width);border:0;border-right:1px solid var(--line);z-index:2;overflow-y:auto; }
+  :root[data-theme^=mac-] .mast-inner { width:100%;height:100%;min-height:33rem;padding:1.25rem .8rem .9rem;display:flex;flex-direction:column;align-items:stretch;gap:1.65rem; }
+  :root[data-theme^=mac-] .brand { padding:.15rem .42rem; }
+  :root[data-theme^=mac-] .mission-nav { display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.3rem; }
+  :root[data-theme^=mac-] .mission-nav button { min-height:2.65rem;padding:.55rem .65rem; }
+  :root[data-theme^=mac-] .mast-actions { display:grid;grid-template-columns:minmax(0,1fr) 2.25rem;align-items:center;gap:.6rem;margin-top:auto;border-top:1px solid var(--line);padding:.8rem .2rem 0; }
+  :root[data-theme^=mac-] .appearance { grid-column:1/-1;display:grid;gap:.32rem; }
+  :root[data-theme^=mac-] .appearance-caption { position:static;width:auto;height:auto;margin:0;clip-path:none;overflow:visible;white-space:normal; }
+  :root[data-theme^=mac-] .appearance select { width:100%;max-width:none;padding:.43rem .5rem; }
+  :root[data-theme^=mac-] #refresh { grid-column:1;grid-row:3;min-height:2.3rem; }
+  :root[data-theme^=mac-] #shortcuts { grid-column:2;grid-row:3;min-height:2.3rem; }
+  :root[data-theme^=mac-] #workspace { grid-template-columns:minmax(8.25rem,9.6rem) minmax(0,1fr) minmax(0,1.03fr); }
+  :root[data-theme^=mac-] .shell { padding-top:1.55rem; }
+}
+@media(min-width:761px) and (max-width:1159px){
+  :root[data-theme^=mac-] .mast-inner { grid-template-columns:auto minmax(0,1fr) auto;padding-inline:1rem;gap:.6rem; }
+  :root[data-theme^=mac-] .mast .local { display:none; }
+  :root[data-theme^=mac-] .mission-nav button { padding-inline:.45rem;font-size:.78rem;gap:.25rem; }
+  :root[data-theme^=mac-] .mission-nav button .mac-icon { width:1rem;height:1rem; }
+  :root[data-theme^=mac-] .brand-icon { width:1.9rem;height:1.9rem; }
+  :root[data-theme^=mac-] .mac-brand-sub { display:none; }
+  :root[data-theme^=mac-] .rail { display:none; }
+  :root[data-theme^=mac-] #workspace { grid-template-columns:minmax(0,1fr) minmax(0,1.04fr); }
+}
+@media(max-width:760px){
+  :root[data-theme^=mac-] .mast-inner { min-height:0;padding:.48rem .84rem .45rem;gap:.45rem; }
+  :root[data-theme^=mac-] .brand { font-size:1rem;gap:.35rem; }
+  :root[data-theme^=mac-] .brand-icon { width:1.75rem;height:1.75rem;border-radius:.52rem; }
+  :root[data-theme^=mac-] .mac-brand-sub { display:none; }
+  :root[data-theme^=mac-] .mast-actions { gap:.35rem; }
+  :root[data-theme^=mac-] .appearance select { min-height:2.4rem;padding:.35rem .38rem;max-width:6.7rem; }
+  :root[data-theme^=mac-] .appearance>span>.mac-icon { display:none; }
+  :root[data-theme^=mac-] #refresh { min-height:2.4rem;padding:.36rem .5rem;gap:.25rem; }
+  :root[data-theme^=mac-] #refresh .mac-icon { width:.92rem;height:.92rem; }
+  :root[data-theme^=mac-] .mission-nav { border:0;border-radius:.65rem;background:var(--surface);padding:.15rem;gap:.12rem; }
+  :root[data-theme^=mac-] .mission-nav button { flex:1;flex-direction:column;justify-content:center;gap:.12rem;padding:.27rem .18rem;min-height:2.75rem;font-size:.65rem; }
+  :root[data-theme^=mac-] .mission-nav button .mac-icon { width:1rem;height:1rem; }
+  :root[data-theme^=mac-] .shell { padding-top:.8rem; }
+  :root[data-theme^=mac-] .mission-grid { grid-template-columns:minmax(0,1fr);gap:.8rem; }
+  :root[data-theme^=mac-] .mission-hero { min-height:0;padding:1.2rem; }
+  :root[data-theme^=mac-] .mission-number { font-size:4.1rem;height:auto; }
+  :root[data-theme^=mac-] .mission-events { padding:1rem; }
+  :root[data-theme^=mac-] .mission-actions { gap:.45rem;margin:.9rem 0 .65rem; }
+  :root[data-theme^=mac-] .mission-actions button { min-height:44px;font-size:.77rem;padding:.35rem .55rem; }
+  :root[data-theme^=mac-] .mission-actions button .mac-icon { margin-right:.25rem;width:.9rem;height:.9rem; }
+  :root[data-theme^=mac-] .mission-dock { margin-top:.8rem;padding:.75rem .6rem .25rem; }
+  :root[data-theme^=mac-] .mission-stage { padding-inline:.35rem; }
+  :root[data-theme^=mac-] .mission-stage small { font-size:.59rem; }
+  :root[data-theme^=mac-] .mission-stage strong { font-size:1.45rem; }
+  :root[data-theme^=mac-] .hero { padding:.03rem 0 .38rem;gap:.4rem; }
+  :root[data-theme^=mac-] .hero h1 { font-size:1.75rem; }
+  :root[data-theme^=mac-] .hero p:not(.kicker) { font-size:.76rem;margin-top:.19rem; }
+  :root[data-theme^=mac-] .hero-actions button { min-height:44px;padding:.35rem .6rem; }
+  :root[data-theme^=mac-] .mobile-summary { font-size:.72rem;margin-top:.18rem;padding:.32rem .45rem; }
+  :root[data-theme^=mac-] .sync { min-height:1.8rem;padding:.18rem .1rem; }
+  :root[data-theme^=mac-] #workspace { border-radius:.65rem;grid-template-columns:minmax(0,1fr); }
+  :root[data-theme^=mac-] .board,:root[data-theme^=mac-] .inspector { border:0;border-radius:.65rem;padding:.62rem .64rem; }
+  :root[data-theme^=mac-] .inspector { background:var(--surface); }
+  :root[data-theme^=mac-] #filter-toggle { min-height:40px; }
+  :root[data-theme^=mac-] .card { min-height:3.2rem;padding:.48rem .44rem; }
+  :root[data-theme^=mac-] .card-meta { font-size:.72rem; }
+  :root[data-theme^=mac-] .panel-head { margin-bottom:.45rem; }
+  :root[data-theme^=mac-] .action-panel .actions button { min-height:44px;padding:.35rem .6rem; }
+  :root[data-theme^=mac-] .id-line button { border:1px solid var(--control);border-radius:.5rem; }
+  :root[data-theme^=mac-] .meta-item { border-color:var(--line); }
+}
+@media(max-width:360px){
+  :root[data-theme^=mac-] #refresh .mac-icon { display:none; }
+  :root[data-theme^=mac-] .appearance select { max-width:6.2rem;font-size:.72rem; }
+}
+/* Deliberate short, finite feedback only. No idle animation, timer or blur.
+   Motion is suppressed with the OS reduced-motion preference. */
+@media(prefers-reduced-motion:no-preference){
+  :root[data-theme^=mac-] button:not(:disabled) { transition:background-color 110ms ease,border-color 110ms ease,transform 90ms ease; }
+  :root[data-theme^=mac-] :is(button.primary,button.primary-soft,.mission-nav button):not(:disabled):active { transform:scale(.98); }
+  :root[data-theme^=mac-] :is(#mission,#workbench):not([hidden]) { animation:workspace-in 145ms ease-out; }
+  :root[data-theme^=mac-] dialog[open] { animation:sheet-in 135ms ease-out; }
+  @keyframes workspace-in { from {opacity:.86;transform:translateY(3px);}to {opacity:1;transform:none;} }
+  @keyframes sheet-in { from {opacity:.84;transform:translateY(5px) scale(.995);}to {opacity:1;transform:none;} }
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after { scroll-behavior:auto!important;transition:none!important;animation:none!important; }
+}
+@media(max-width:760px){
+  /* The title already identifies the phone screen. Reclaim these two redundant
+     overlines so the actual task, not a header stack, enters the first viewport. */
+  :root[data-theme^=mac-] .hero .kicker, :root[data-theme^=mac-] .board .panel-head .kicker { display:none; }
+  :root[data-theme^=mac-] .hero { gap:.34rem; }
+  :root[data-theme^=mac-] .group-head { padding:.35rem .38rem .25rem; }
+}
+
+/* Compact filter toolbar on desktop/tablet. Project/stage remain one click in
+   the rail, while the extra controls disclose on demand and report active count. */
+@media(min-width:761px){
+  :root[data-theme^=mac-] .filters { grid-template-columns:minmax(0,1fr) auto;gap:.48rem; }
+  :root[data-theme^=mac-] .search { grid-column:1; }
+  :root[data-theme^=mac-] #filter-toggle { display:block;grid-column:2;align-self:end;min-height:2.65rem;padding:.35rem .55rem;white-space:nowrap;font-size:.76rem; }
+  :root[data-theme^=mac-] #filter-toggle::after { float:none;margin-left:.32rem; }
+  :root[data-theme^=mac-] #filter-toggle[aria-expanded=false]+.filter-extra { display:none; }
+  :root[data-theme^=mac-] .filter-extra { grid-column:1/-1; }
+}
+:root[data-theme^=mac-] #mission-journal .trailing-icon { margin-left:.3rem;margin-right:0;width:.86rem;height:.86rem; }
+
+/* Native-inspired window rhythm: one cohesive workspace pane, not giant
+   dashboard cards. The accent is reserved for actions, selected fills and focus. */
+.mac-overview-toolbar { display:none; }
+:root[data-theme^=mac-] .mac-overview-toolbar { display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.95rem 1.2rem .75rem;border-bottom:1px solid var(--line); }
+:root[data-theme^=mac-] .mac-window-label { color:var(--dim);font:550 .73rem/1.4 system-ui,sans-serif; }
+:root[data-theme^=mac-] .mac-page-title { color:var(--text);font:680 1.75rem/1.16 system-ui,sans-serif;letter-spacing:-.045em; }
+:root[data-theme^=mac-] .mac-toolbar-note { color:var(--dim);font-size:.78rem; }
+:root[data-theme^=mac-] .mast { background:var(--sidebar); }
+:root[data-theme^=mac-] .mission-nav button[aria-current],:root[data-theme^=mac-] .mission-nav button[aria-current]:not(:disabled):hover { border-color:transparent;background:var(--accent-soft); }
+:root[data-theme^=mac-] .rail-button[aria-pressed=true] { border-color:transparent;background:var(--accent-soft); }
+:root[data-theme^=mac-] .card[aria-pressed=true] { border-color:transparent;background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent-bg); }
+:root[data-theme^=mac-] .card[aria-pressed=true]:not(:disabled):hover { border-color:transparent;background:var(--accent-soft); }
+:root[data-theme^=mac-] .action-panel { border-color:var(--line); }
+:root[data-theme^=mac-] .brand-icon { background:var(--accent-bg); }
+:root[data-theme^=mac-] .mission-scene { border:1px solid var(--line);border-radius:.75rem;background:var(--surface);box-shadow:var(--shadow); }
+:root[data-theme^=mac-] .mission-grid { gap:0;grid-template-columns:minmax(0,.93fr) minmax(0,1.07fr); }
+:root[data-theme^=mac-] :is(.mission-hero,.mission-events) { border:0;border-radius:0;box-shadow:none;background:transparent;padding:1.38rem 1.2rem 1.2rem; }
+:root[data-theme^=mac-] .mission-hero { min-height:0;justify-content:flex-start; }
+:root[data-theme^=mac-] .mission-events { border-left:1px solid var(--line); }
+:root[data-theme^=mac-] .mission-number { font-size:clamp(3.4rem,5.8vw,5.15rem);margin:.45rem 0 0;letter-spacing:-.055em; }
+:root[data-theme^=mac-] .mission-count-label { font-size:clamp(1.1rem,1.75vw,1.4rem);margin-top:.34rem; }
+:root[data-theme^=mac-] .mission-summary { font-size:.87rem;margin-top:.42rem; }
+:root[data-theme^=mac-] .mission-actions { margin:1rem 0 .75rem;gap:.46rem; }
+:root[data-theme^=mac-] .mission-actions button { min-height:2.23rem;padding:.35rem .6rem;font-size:.78rem; }
+:root[data-theme^=mac-] .mission-note { font-size:.76rem; }
+:root[data-theme^=mac-] .mission-events>h2 { font-size:1rem;letter-spacing:-.025em; }
+:root[data-theme^=mac-] .mission-timeline { margin:.55rem 0 .45rem; }
+:root[data-theme^=mac-] .mission-timeline li { padding:.33rem 0;min-height:2.65rem; }
+:root[data-theme^=mac-] .mission-dock { border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:.8rem 1.2rem .45rem;box-shadow:none;margin:0; }
+:root[data-theme^=mac-] .mission-stage strong { font-size:clamp(1.35rem,2.7vw,2rem); }
+:root[data-theme^=mac-] #workbench { border:1px solid var(--line);border-radius:.75rem;background:var(--surface);box-shadow:var(--shadow); }
+:root[data-theme^=mac-] .hero { padding:.9rem 1rem .72rem;border-bottom:1px solid var(--line); }
+:root[data-theme^=mac-] .hero h1 { font-size:clamp(1.7rem,2.65vw,2rem); }
+:root[data-theme^=mac-] .metrics { padding:.43rem 1rem;border:0;border-radius:0;border-bottom:1px solid var(--line);box-shadow:none; }
+:root[data-theme^=mac-] .metric { padding:.2rem .75rem; }
+:root[data-theme^=mac-] .metric strong { font-size:1.5rem; }
+:root[data-theme^=mac-] .sync { min-height:2.05rem;padding:.25rem 1rem; }
+:root[data-theme^=mac-] #workspace { border:0;border-radius:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);box-shadow:none; }
+:root[data-theme^=mac-] .rail,:root[data-theme^=mac-] .inspector { border-radius:0; }
+:root[data-theme^=mac-] .journal { border:0;border-radius:0;box-shadow:none;background:transparent;padding:.65rem 1rem;margin:0; }
+@media(min-width:761px){
+  :root[data-theme^=mac-] .hero-actions button { min-height:2.25rem;font-size:.8rem; }
+  :root[data-theme^=mac-] .panel-head button { min-height:2.25rem;font-size:.8rem; }
+  :root[data-theme^=mac-] .shell { padding-top:1.1rem; }
+}
+@media(max-width:760px){
+  :root[data-theme^=mac-] .mac-overview-toolbar { padding:.72rem .8rem .6rem; }
+  :root[data-theme^=mac-] .mac-page-title { font-size:1.4rem; }
+  :root[data-theme^=mac-] .mac-toolbar-note { display:none; }
+  :root[data-theme^=mac-] .mission-grid { grid-template-columns:minmax(0,1fr); }
+  :root[data-theme^=mac-] .mission-hero,:root[data-theme^=mac-] .mission-events { padding:.9rem .85rem; }
+  :root[data-theme^=mac-] .mission-events { border:0;border-top:1px solid var(--line); }
+  :root[data-theme^=mac-] .mission-number { font-size:3.6rem; }
+  :root[data-theme^=mac-] .mission-actions button { min-height:44px; }
+  :root[data-theme^=mac-] .mission-dock { padding:.7rem .6rem .35rem; }
+  :root[data-theme^=mac-] #workbench { border:0;border-radius:0;background:transparent;box-shadow:none; }
+  :root[data-theme^=mac-] .hero { padding:.03rem 0 .38rem;border:0; }
+  :root[data-theme^=mac-] .hero h1 { font-size:1.75rem; }
+  :root[data-theme^=mac-] .sync { padding:.18rem .1rem; }
+  :root[data-theme^=mac-] #workspace { border:1px solid var(--line);border-radius:.65rem;background:var(--surface);box-shadow:var(--shadow); }
+  :root[data-theme^=mac-] .journal { background:var(--surface);border:1px solid var(--line);border-radius:.65rem;margin-top:.85rem;padding:.75rem .85rem;box-shadow:var(--shadow); }
+}
+
+@media(min-width:761px){
+  :root[data-theme^=mac-] .mission-scene { display:grid;grid-template-columns:minmax(0,.93fr) minmax(0,1.07fr);grid-template-rows:auto auto 1fr; }
+  :root[data-theme^=mac-] .mac-overview-toolbar { grid-column:1/-1;grid-row:1; }
+  :root[data-theme^=mac-] .mission-grid { display:contents; }
+  :root[data-theme^=mac-] .mission-hero { grid-column:1;grid-row:2;padding-bottom:.75rem; }
+  :root[data-theme^=mac-] .mission-events { grid-column:2;grid-row:2/4; }
+  :root[data-theme^=mac-] .mission-dock { grid-column:1;grid-row:3;align-self:end;padding:.65rem 1.2rem .42rem; }
+  :root[data-theme^=mac-] .mission-stage { padding:0 .45rem; }
+  :root[data-theme^=mac-] .mission-stage small { font-size:.66rem; }
+  :root[data-theme^=mac-] .mission-stage strong { font-size:1.7rem; }
+}
+@media(min-width:761px) and (max-width:940px){
+  :root[data-theme^=mac-] .mission-stages { grid-template-columns:repeat(6,minmax(0,1fr));row-gap:.4rem; }
+  :root[data-theme^=mac-] .mission-stage { grid-column:span 2; }
+  :root[data-theme^=mac-] .mission-stage:nth-child(3) { border-right:0; }
+  :root[data-theme^=mac-] .mission-stage:nth-child(4),:root[data-theme^=mac-] .mission-stage:nth-child(5) { grid-column:span 3; }
+  :root[data-theme^=mac-] .mission-stage:nth-child(4) { padding-left:0; }
+}
+
+@media(min-width:761px){
+  :root[data-theme^=mac-] .mission-stage small { min-height:2.5em; }
+}

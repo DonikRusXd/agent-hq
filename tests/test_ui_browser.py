@@ -125,6 +125,11 @@ const snap=async name=>{
   const {data}=await cmd('Page.captureScreenshot',{format:'png'});
   await fs.writeFile(path.join(dir,name+'.png'),Buffer.from(data,'base64'));
 };
+async function theme(value){
+  await js(qs('#appearance')+'.value='+JSON.stringify(value)+';'+qs('#appearance')+'.dispatchEvent(new Event("change",{bubbles:true}));');
+  assert.equal(await js('document.documentElement.dataset.theme'),value);
+  await wait('document.getAnimations().length===0');
+}
 async function key(k,code,virtual){
   for(const type of ['keyDown','keyUp'])await cmd('Input.dispatchKeyEvent',{type,key:k,code,windowsVirtualKeyCode:virtual,nativeVirtualKeyCode:virtual,...(k==='Enter'&&type==='keyDown'?{text:'\r'}:{})});
 }
@@ -224,6 +229,66 @@ async function flow(){
   }
   await view(900,840);await snap('02b-tablet-board');
   await view(1280,840);
+  // A theme toggle does not replace the task data, mutate a selected row, reset
+  // filters, write to the API, nor add any external assets. Test both color modes
+  // and system mode with actual Chromium device and media emulation.
+  const startRequests=requests.length;
+  await js('window.__themeSelected='+qs('[data-task="'+b+'"]')+';window.__themeTitle='+qs('#task-title')+';window.__themeFocus='+qs('#appearance')+';window.__themeFocus.focus()');
+  for(const appearance of ['mac-light','mac-dark','mac-system','dondive']){
+    if(appearance==='mac-system')await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
+    await theme(appearance);
+    assert.equal(await js('window.__themeSelected==='+qs('[data-task="'+b+'"]')+' && window.__themeTitle==='+qs('#task-title')+' && document.activeElement===window.__themeFocus'),true);
+    assert.equal(await js(qs('#task-title')+'.textContent'),'Inspect mobile layout');
+    assert.equal(await js(qs('[data-task="'+b+'"]')+'.getAttribute("aria-pressed")'),'true');
+    assert.equal(await js(qs('#search')+'.value'),'');
+    if(appearance!=='dondive'){
+      assert.equal(await js('getComputedStyle('+qs('.mast')+').position'),'fixed');
+      assert.equal(await js('getComputedStyle('+qs('.night-backdrop')+').display'),'none');
+      assert.notEqual(await js('getComputedStyle('+qs('#nav-workboard .mac-icon')+').display'),'none');
+      assert.equal(await js('getComputedStyle(document.documentElement).colorScheme'),appearance==='mac-light'?'light':'dark');
+      assert.equal(await js('getComputedStyle('+qs('#filter-extra')+').display'),'none');
+      await click('#filter-toggle');assert.equal(await js('getComputedStyle('+qs('#filter-extra')+').display'),'grid');
+      await click('#filter-toggle');
+      await js('document.activeElement.blur()');await snap('mac-'+appearance+'-workboard');
+      await js(qs('#search')+'.focus()');await key('ArrowDown','ArrowDown',40);await snap('mac-'+appearance+'-keyboard-focus');
+      await js('document.activeElement.blur()');
+      // WCAG contrast for core text and interactive control pairs; actual computed CSS colors.
+      const contrast=await js(String.raw`(()=>{const l=s=>s.match(/[\d.]+/g).slice(0,3).map(Number).map(c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4}).reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0), ratio=(a,b)=>{const x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)},style=s=>getComputedStyle(document.querySelector(s)),root=getComputedStyle(document.documentElement),v=k=>root.getPropertyValue(k).trim(),colors={text:ratio(style('#task-title').color,style('.inspector').backgroundColor),muted:ratio(style('.card-meta').color,style('.card[aria-pressed=true]').backgroundColor),primary:ratio(style('#new-button').color,style('#new-button').backgroundColor),waiting:ratio(style('.readiness').color,style('.card[aria-pressed=true]').backgroundColor),nav:ratio(style('#nav-workboard').color,style('#nav-workboard').backgroundColor),input:ratio(style('#search').color,style('#search').backgroundColor)};return colors})()`);
+      for(const [label,value] of Object.entries(contrast))assert.ok(value>=4.5,appearance+' '+label+' contrast '+value);
+      for(const width of [320,375,760,761,900,1024,1159,1160,1280,1440]){
+        await view(width,812);assert.equal(await noOverflow(),true,appearance+' workboard overflow at '+width);
+      }
+      await view(375,812);await click('#detail .back');await js('window.scrollTo(0,0)');
+      await js('document.activeElement.blur()');await snap('mac-'+appearance+'-mobile-list');
+      const firstTop=await js(qs('.card')+'.getBoundingClientRect().top');assert.ok(firstTop<560,appearance+' first card starts at '+firstTop+'px');
+      await openCard(b);await js('document.activeElement.blur()');await snap('mac-'+appearance+'-mobile-inspector');
+      await view(1280,840);await click('#nav-overview');await wait('document.getAnimations().length===0');
+      assert.equal(await js(qs('#mission-title')+'.getAttribute("aria-label")'),'2 tasks on this workboard');
+      await js('document.activeElement.blur()');await snap('mac-'+appearance+'-overview');
+      for(const width of [320,375,761,900,1160,1280]){await view(width,812);assert.equal(await noOverflow(),true,appearance+' overview overflow at '+width);}
+      await view(375,812);await js('document.activeElement.blur()');await snap('mac-'+appearance+'-mobile-overview');
+      await view(1280,840);await click('#nav-workboard');await openCard(b);
+      // openTask keeps the card node and recreates only the inspector by design.
+      await js('window.__themeSelected='+qs('[data-task="'+b+'"]')+';window.__themeTitle='+qs('#task-title')+';window.__themeFocus='+qs('#appearance')+';window.__themeFocus.focus()');
+    }
+  }
+  assert.equal(requests.length,startRequests,'theme switching initiated network traffic');
+  await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-color-scheme',value:'light'}]});
+  await theme('mac-system');assert.equal(await js('getComputedStyle(document.documentElement).colorScheme'),'light');
+  assert.equal(await js('getComputedStyle('+qs('#new-button')+').transitionDuration'),'0s');
+  await click('#nav-overview');assert.equal(await js('getComputedStyle('+qs('#mission')+').animationName'),'none');
+  await click('#mission-new');await dialogText('New task');await fill('title','Do not discard this draft');
+  assert.equal(await js(qs('#appearance')+'.closest("header")==='+qs('.mast')),true);
+  await js(qs('#appearance')+'.focus()');assert.notEqual(await js('document.activeElement.id'),'appearance');
+  await key('n','KeyN',78);assert.equal(await js(qs('dialog [name=title]')+'.value'),'Do not discard this draft');
+  assert.equal(await js('getComputedStyle('+qs('#dialog')+').animationName'),'none');
+  await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
+  await cmd('Emulation.setEmulatedMedia',{features:[]});
+  await theme('mac-dark');
+  await reloadReady();assert.equal(await js('document.documentElement.dataset.theme'),'mac-dark');
+  assert.equal(await js(qs('#appearance')+'.value'),'mac-dark');
+  await js(qs('#view-settings')+'.open=true');await click('#reset-view');assert.equal(await js(qs('#appearance')+'.value'),'mac-dark');
+  await theme('dondive');await openCard(b);
   // Search shortcuts, stable focus, and view preferences: never store search/project/task data.
   await js(qs('#board-heading')+'.focus()');await key('/','Slash',191);
   assert.equal(await js('document.activeElement.id'),'search');
@@ -240,16 +305,16 @@ async function flow(){
   assert.equal(await js('document.querySelectorAll(".card").length'),1);
   await js(qs('#group')+'.value="stage";'+qs('#group')+'.dispatchEvent(new Event("change"));'+qs('#sort')+'.value="oldest";'+qs('#sort')+'.dispatchEvent(new Event("change"));'+qs('#density')+'.value="compact";'+qs('#density')+'.dispatchEvent(new Event("change"))');
   const stored=await js('JSON.parse(localStorage.getItem("agent-hq-view-v3"))');
-  assert.deepEqual(stored,{stage:'queued',ready:'ready',role:'executor',group:'stage',sort:'oldest',density:'compact',shortcuts:'on'});
+  assert.deepEqual(stored,{stage:'queued',ready:'ready',role:'executor',group:'stage',sort:'oldest',density:'compact',shortcuts:'on',theme:'dondive'});
   assert.equal(await js('localStorage.getItem("agent-hq-view-v3").includes("Studio") || localStorage.getItem("agent-hq-view-v3").includes("mobile")'),false);
   await reloadReady();
   assert.equal(await js(qs('#density')+'.value'),'compact');assert.equal(await js(qs('#group')+'.value'),'stage');
   assert.equal(await js(qs('#ready-filter')+'.value'),'ready');assert.equal(await js(qs('#status-filter')+'.value'),'queued');
   assert.equal(await js(qs('#role-filter')+'.value'),'executor');
   assert.equal(await js(qs('#project-filter')+'.value+ '+qs('#search')+'.value'),'');
-  await js('localStorage.setItem("agent-hq-view-v3",JSON.stringify({stage:"unknown",role:"Alice secret",project:"Studio",search:"private brief",density:"compact"}))');
+  await js('localStorage.setItem("agent-hq-view-v3",JSON.stringify({stage:"unknown",role:"Alice secret",project:"Studio",search:"private brief",theme:"https://private.invalid",density:"compact"}))');
   await reloadReady();
-  assert.deepEqual(await js('JSON.parse(localStorage.getItem("agent-hq-view-v3"))'),{stage:'',ready:'',role:'',group:'project',sort:'newest',density:'compact',shortcuts:'on'});
+  assert.deepEqual(await js('JSON.parse(localStorage.getItem("agent-hq-view-v3"))'),{stage:'',ready:'',role:'',group:'project',sort:'newest',density:'compact',shortcuts:'on',theme:'dondive'});
   await js(qs('#view-settings')+'.open=true');await click('#reset-view');
   assert.equal(await js(qs('#group')+'.value'),'project');assert.equal(await js(qs('#density')+'.value'),'comfortable');
   await openCard(b);
@@ -302,6 +367,19 @@ async function flow(){
     await click('#next');await fill('agent','test-worker');await fill('role','critic');await save();
     assert.match(await js(qs('#status')+'.textContent'),/No ready task matches/);
   }
+  // Repeat a real write/review round-trip in both Mac palettes. No change to
+  // the existing HTTP action contract, and appearance settings remain local.
+  await view(1280,840);await theme('mac-light');await click('#nav-workboard');await click('#new-button');await dialogText('New task');
+  await fill('title','Mac theme task');await fill('description','Verify cross-appearance review.');await fill('project','workspace');await fill('files','ui/theme');await save();
+  assert.equal(await js(qs('#task-title')+'.textContent'),'Mac theme task');
+  await op('Claim task');await fill('agent','mac-worker');await save();assert.equal(await js(qs('#detail .task-phase')+'.textContent'),'Claimed');
+  await theme('mac-dark');await op('Submit result');await fill('text','Visible and verified.');await save();
+  assert.equal(await js(qs('#detail .task-phase')+'.textContent'),'In review');
+  await snap('mac-dark-review');await op('Accept result');await fill('actor','other-reviewer');await save();assert.equal(await js(qs('#detail .task-phase')+'.textContent'),'Done');
+  // Storage unavailable (privacy mode) must not prevent use of either design.
+  const disabledStorage=(await cmd('Page.addScriptToEvaluateOnNewDocument',{source:'Storage.prototype.getItem=function(){throw new DOMException("denied","SecurityError")};Storage.prototype.setItem=Storage.prototype.getItem;'})).identifier;
+  await reloadReady();assert.equal(await js('document.documentElement.dataset.theme'),'dondive');await theme('mac-light');assert.equal(await js(qs('#appearance')+'.value'),'mac-light');
+  await cmd('Page.removeScriptToEvaluateOnNewDocument',{identifier:disabledStorage});await reloadReady();assert.equal(await js('document.documentElement.dataset.theme'),'mac-dark');
   assert.deepEqual(errors,[]);assert.deepEqual(requests.filter(u=>u.startsWith('http')&&!u.startsWith(base)),[]);
   console.log('Passed local UI workflow; readiness API: '+modern+'; remote requests: 0.');
 }

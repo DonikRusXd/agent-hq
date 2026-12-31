@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dondive">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,28 @@
   <script defer src="/app.js"></script>
 </head>
 <body data-view="overview">
+  <svg class="icon-definitions" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="hq-i-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2.75" y="2.75" width="18.5" height="18.5" rx="5"/><path d="m7 15.7 5-8.9 5 8.9M8.5 13h7"/><path d="M12 5v-1.2"/></symbol>
+    <symbol id="hq-i-overview" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="hq-i-board" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.25" y="4" width="17.5" height="16" rx="2.2"/><path d="M9 4v16M13 8h4M13 12h4M13 16h4"/></symbol>
+    <symbol id="hq-i-projects" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5V6.7a2 2 0 0 1 2-2H9l2 2h7.5a2 2 0 0 1 2 2v8.6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/><path d="M3.5 9.4h17"/></symbol>
+    <symbol id="hq-i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 12h4l2.3-5.5 3.7 11 2.6-5.5h3.7"/><circle cx="12" cy="12" r="9" opacity=".55"/></symbol>
+    <symbol id="hq-i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="hq-i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h14.2M13 6.5l5.7 5.5-5.7 5.5"/></symbol>
+    <symbol id="hq-i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12H5.3M11 6.5 5.3 12l5.7 5.5"/></symbol>
+    <symbol id="hq-i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18.8 9A7 7 0 1 0 19 15M19 4.7V9h-4.7"/></symbol>
+    <symbol id="hq-i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9a2.5 2.5 0 1 1 4.1 2c-1.1.9-1.7 1.1-1.7 2.6M12 16.9h.01"/></symbol>
+    <symbol id="hq-i-appearance" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M12 16.5v3M8.5 20h7M12 5v11"/></symbol>
+    <symbol id="hq-i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="5.8"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="hq-i-claim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2.5"/></symbol>
+    <symbol id="hq-i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m5.2 12.4 4.3 4.2 9.3-9.5"/></symbol>
+    <symbol id="hq-i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="12" height="12" rx="2"/><path d="M16 7.5v-1.5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1.5"/></symbol>
+    <symbol id="hq-i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-9Z"/><path d="M14 3.5v6h5.5M8 14h8M8 17h5"/></symbol>
+    <symbol id="hq-i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 10.7-10.7 4 4L9 19l-5 1zM13.9 6.1l4 4"/></symbol>
+    <symbol id="hq-i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="hq-i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="hq-i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16M7 12h10M10 17.5h4"/><circle cx="8" cy="6.5" r="1.3" fill="currentColor"/><circle cx="15" cy="12" r="1.3" fill="currentColor"/></symbol>
+  </svg>
   <svg class="night-backdrop" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#020305"/><stop offset=".54" stop-color="#090c12"/><stop offset=".63" stop-color="#11151b"/><stop offset=".76" stop-color="#030405"/><stop offset="1" stop-color="#000"/></linearGradient>
@@ -28,22 +50,24 @@
   <a href="#board-heading" class="skip">Skip to task list</a>
   <header class="mast">
     <div class="wrap mast-inner">
-      <span class="brand">AGENT HQ</span>
+      <span class="brand"><svg class="brand-icon mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-brand"></use></svg><span><span class="brand-word">Agent HQ</span><span class="mac-brand-sub">Local workspace</span></span></span>
       <nav class="mission-nav" aria-label="Main navigation">
-        <button type="button" id="nav-overview" aria-controls="mission" aria-current="page">Overview</button>
-        <button type="button" id="nav-workboard" aria-controls="workbench">Workboard</button>
-        <button type="button" id="nav-projects" aria-haspopup="dialog" disabled>Projects</button>
-        <button type="button" id="nav-activity" aria-controls="activity-journal">Activity</button>
+        <button type="button" id="nav-overview" aria-controls="mission" aria-current="page"><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-overview"></use></svg><span>Overview</span></button>
+        <button type="button" id="nav-workboard" aria-controls="workbench"><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-board"></use></svg><span>Workboard</span></button>
+        <button type="button" id="nav-projects" aria-haspopup="dialog" disabled><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-projects"></use></svg><span>Projects</span></button>
+        <button type="button" id="nav-activity" aria-controls="activity-journal"><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-activity"></use></svg><span>Activity</span></button>
       </nav>
       <div class="mast-actions">
         <span class="local">Local</span>
-        <button type="button" id="shortcuts" class="quiet" aria-label="Keyboard shortcuts"><kbd>?</kbd></button>
-        <button type="button" id="refresh" aria-keyshortcuts="R"><span aria-hidden="true">↻</span> Refresh</button>
+        <label class="appearance" for="appearance"><span><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-appearance"></use></svg><span class="appearance-caption">Appearance</span></span><select id="appearance"><option value="dondive">DonDive</option><option value="mac-light">Mac light</option><option value="mac-dark">Mac dark</option><option value="mac-system">Mac system</option></select></label>
+        <button type="button" id="shortcuts" class="quiet" aria-label="Keyboard shortcuts"><kbd>?</kbd><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-help"></use></svg></button>
+        <button type="button" id="refresh" aria-keyshortcuts="R"><span aria-hidden="true" class="dondive-glyph">↻</span><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-refresh"></use></svg> <span>Refresh</span></button>
       </div>
     </div>
   </header>
   <main class="wrap shell">
     <section id="mission" class="mission-scene" aria-labelledby="mission-title">
+      <div class="mac-overview-toolbar"><div><p class="mac-window-label">Workspace</p><p class="mac-page-title">Overview</p></div><span class="mac-toolbar-note">Local task coordination</span></div>
       <div class="mission-grid">
         <div class="mission-hero">
           <p class="mission-kicker"><span class="signal-dot" aria-hidden="true"></span> <span id="mission-context">LOCAL TASK COORDINATION</span></p>
@@ -51,17 +75,17 @@
           <p class="mission-count-label">Tasks on this workboard</p>
           <p id="mission-summary" class="mission-summary">Loading the local board.</p>
           <div class="mission-actions">
-            <button type="button" class="primary" id="mission-open">Open workboard <span aria-hidden="true">→</span></button>
-            <button type="button" id="mission-new" aria-haspopup="dialog" disabled>+ New task</button>
-            <button type="button" id="mission-claim" aria-haspopup="dialog" hidden disabled>Claim next</button>
+            <button type="button" class="primary" id="mission-open"><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-board"></use></svg>Open workboard <span class="dondive-glyph" aria-hidden="true">→</span><svg class="mac-icon trailing-icon" aria-hidden="true" focusable="false"><use href="#hq-i-arrow"></use></svg></button>
+            <button type="button" id="mission-new" aria-haspopup="dialog" disabled><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-plus"></use></svg><span class="dondive-glyph" aria-hidden="true">+</span> New task</button>
+            <button type="button" id="mission-claim" aria-haspopup="dialog" hidden disabled><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-claim"></use></svg>Claim next</button>
           </div>
           <p class="mission-note">No automatic execution. Agent labels and results are recorded manually.</p>
         </div>
         <section class="mission-events" aria-labelledby="mission-events-title">
-          <h2 id="mission-events-title" class="mission-micro">RECENT BOARD EVENTS</h2>
+          <h2 id="mission-events-title" class="mission-micro">Recent board events</h2>
           <p class="mission-note">From the local journal, not a live feed.</p>
           <ol id="mission-timeline" class="mission-timeline"><li>Waiting for board data.</li></ol>
-          <button type="button" class="quiet" id="mission-journal">Open activity journal <span aria-hidden="true">↗</span></button>
+          <button type="button" class="quiet" id="mission-journal">Open activity journal <span class="dondive-glyph" aria-hidden="true">↗</span><svg class="mac-icon trailing-icon" aria-hidden="true" focusable="false"><use href="#hq-i-arrow"></use></svg></button>
         </section>
       </div>
       <div class="mission-dock">
@@ -75,8 +99,8 @@
       <h1 id="page-heading">Team workboard</h1>
       <p>Plan tasks, reserve file scopes and review results. Nothing runs automatically.</p>
     </div><div class="hero-actions">
-      <button type="button" id="new-project" aria-haspopup="dialog" disabled>Manage projects</button>
-      <button type="button" class="primary" id="new-button" aria-haspopup="dialog" aria-keyshortcuts="N" disabled>+ New task <kbd>N</kbd></button>
+      <button type="button" id="new-project" aria-haspopup="dialog" disabled><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-projects"></use></svg>Manage projects</button>
+      <button type="button" class="primary" id="new-button" aria-haspopup="dialog" aria-keyshortcuts="N" disabled><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-plus"></use></svg><span class="dondive-glyph" aria-hidden="true">+</span> New task <kbd>N</kbd></button>
     </div></section>
     <div class="metrics" aria-label="Whole board totals" id="counts"></div>
     <p class="mobile-summary" id="mobile-summary" aria-label="Board totals"></p>
@@ -92,10 +116,10 @@
       </aside>
       <section class="panel board" id="board" aria-labelledby="board-heading">
         <div class="panel-head"><div><p class="kicker">TASK QUEUE</p><h2 id="board-heading" tabindex="-1">Task list</h2></div>
-          <button id="next" aria-haspopup="dialog" class="primary-soft" type="button" hidden disabled>Claim next</button></div>
+          <button id="next" aria-haspopup="dialog" class="primary-soft" type="button" hidden disabled><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-claim"></use></svg>Claim next</button></div>
         <div class="filters">
-          <label class="search">Find a task <span class="field-key"><kbd>/</kbd></span><input id="search" type="search" placeholder="Title, brief, assignee or file…" autocomplete="off" aria-keyshortcuts="/" /></label>
-          <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-extra">Filters <span id="filter-count"></span></button>
+          <label class="search"><svg class="mac-icon search-icon" aria-hidden="true" focusable="false"><use href="#hq-i-search"></use></svg>Find a task <span class="field-key"><kbd>/</kbd></span><input id="search" type="search" placeholder="Title, brief, assignee or file…" autocomplete="off" aria-keyshortcuts="/" /></label>
+          <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-extra"><svg class="mac-icon" aria-hidden="true" focusable="false"><use href="#hq-i-filter"></use></svg>Filters <span id="filter-count"></span></button>
           <div id="filter-extra" class="filter-extra">
           <label>Project<select id="project-filter"><option value="">All projects</option></select></label>
           <label>Stage<select id="status-filter"><option value="">All stages</option></select></label>
@@ -109,7 +133,7 @@
             <label>Letter shortcuts<select id="shortcut-mode"><option value="on">Enabled</option><option value="off">Disabled</option></select></label>
           </div>
           <button class="quiet" id="reset-view" type="button">Reset view preferences</button>
-          <p class="hint">Only stage, readiness, role, grouping, sort, density and shortcut preferences are saved in this browser. Project, search and task data are not saved.</p>
+          <p class="hint">Only appearance, stage, readiness, role, grouping, sort, density and shortcut preferences are saved in this browser. Project, search and task data are not saved. Resetting filters keeps your chosen appearance.</p>
         </details>
           </div>
         </div>

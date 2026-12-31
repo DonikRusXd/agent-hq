@@ -14,11 +14,12 @@ const prefSchema={
   group:['project','stage','none'],
   sort:['newest','oldest','title','ready'],
   density:['comfortable','compact'],
-  shortcuts:['on','off']
+  shortcuts:['on','off'],
+  theme:['dondive','mac-light','mac-dark','mac-system']
 };
 const prefControls={
   stage:'#status-filter',ready:'#ready-filter',role:'#role-filter',
-  group:'#group',sort:'#sort',density:'#density',shortcuts:'#shortcut-mode'
+  group:'#group',sort:'#sort',density:'#density',shortcuts:'#shortcut-mode',theme:'#appearance'
 };
 // Only closed-enum UI preferences may survive a reload. Never persist or stringify
 // the task snapshot, search text, project names, labels, task IDs, or CSRF token.
@@ -32,10 +33,16 @@ function readPrefs() {
 function savePrefs() {
   const safe={};
   for(const [key,values] of Object.entries(prefSchema)) {
-    const value=$(prefControls[key]).value;
+    // Before the first successful snapshot, the role select has not yet received
+    // its options. An appearance change must not erase a previously saved role.
+    const value=key==='role'&&!model.state ? initialPrefs.role : $(prefControls[key]).value;
     safe[key]=values.includes(value) ? value : values[0];
   }
-  try {localStorage.setItem(PREF_KEY,JSON.stringify(safe));} catch {}
+  try {const encoded=JSON.stringify(safe);if(localStorage.getItem(PREF_KEY)!==encoded)localStorage.setItem(PREF_KEY,encoded);} catch {}
+}
+function applyTheme() {
+  const choice=$('#appearance').value;
+  document.documentElement.dataset.theme=prefSchema.theme.includes(choice)?choice:'dondive';
 }
 function applyDensity() {
   $('#workspace').dataset.density=$('#density').value;
@@ -58,8 +65,16 @@ function el(tag, text, cls) {
   return node;
 }
 function button(label, cb, cls) {
-  const node = el('button', label, cls); node.type = 'button';
+  const node = addActionIcon(el('button',label,cls),label); node.type = 'button';
   node.addEventListener('click', cb); return node;
+}
+// Original local symbols: names come only from the fixed action map below.
+const actionIcons={'Claim task':'claim','Report progress':'edit','Submit result':'file','Accept result':'check','Request changes':'edit','Mark blocked':'pause','Return to queue':'refresh','Cancel task':'close','Preview handoff':'file','Copy task ID':'copy','Copy JSON':'copy','Open full journal':'activity'};
+function addActionIcon(node,name){
+  if(!Object.hasOwn(actionIcons,name))return node;const symbol=actionIcons[name];
+  const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use');
+  icon.setAttribute('class','mac-icon');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+  use.setAttribute('href','#hq-i-'+symbol);icon.append(use);node.prepend(icon);return node;
 }
 function badge(s) { return el('span', stage(s), 'task-phase phase-'+(phases.includes(s) ? s : 'unknown')); }
 function hint(s) { return el('p', s, 'hint'); }
@@ -159,7 +174,7 @@ function renderMissionNumber(title,number,total){
 }
 function renderMission(data,ready) {
   const n=data.status,number=String(n.total).padStart(2,'0'),title=$('#mission-title');
-  renderMissionNumber(title,number,n.total);
+  if(title.textContent!==number)renderMissionNumber(title,number,n.total);
   $('#mission-summary').textContent=n.total===0?'The queue is empty. Create your first task when ready.':
     ready+' ready in the loaded list · '+n.tasks.claimed+' claimed · '+n.tasks.in_review+' in review';
   const stages=$('#mission-stages');stages.replaceChildren();
@@ -216,21 +231,25 @@ function activeFilters() {
   return Boolean($('#search').value.trim() ||
     ['#project-filter','#status-filter','#ready-filter','#role-filter'].some(id=>$(id).value));
 }
+function orderKey(){return $('#sort').value;}
 function visibleTasks() {
   if(!model.state)return [];
   const {tasks}=model.state;
   const p=$('#project-filter').value, s=$('#status-filter').value,
     role=$('#role-filter').value, ready=$('#ready-filter').value;
   const terms=normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
+  const key=JSON.stringify([p,s,role,ready,terms,orderKey()]);
+  if(model.visibleCache?.state===model.state&&model.visibleCache.key===key)return model.visibleCache.tasks;
   const visible=tasks.filter(t=> (!p||t.project===p) && (!s||t.status===s) && (!role||t.role===role) &&
     (!ready || (t.status==='queued' && typeof t.readiness?.ready==='boolean' && (ready==='ready' ? t.readiness.ready : !t.readiness.ready))) &&
     (!terms.length || terms.every(term=>model.searchIndex.get(t.id)?.includes(term))));
-  const order=$('#sort').value;
+  const order=orderKey();
   const date=t=>Date.parse(t.created)||0;
   const byNewest=(a,b)=>date(b)-date(a) || a.id.localeCompare(b.id);
-  return visible.sort(order==='title' ? (a,b)=>a.title.localeCompare(b.title)||byNewest(a,b) :
+  visible.sort(order==='title' ? (a,b)=>a.title.localeCompare(b.title)||byNewest(a,b) :
     order==='oldest' ? (a,b)=>date(a)-date(b)||a.id.localeCompare(b.id) :
     order==='ready' ? (a,b)=>Number(Boolean(b.readiness?.ready))-Number(Boolean(a.readiness?.ready))||byNewest(a,b) : byNewest);
+  model.visibleCache={state:model.state,key,tasks:visible};return visible;
 }
 function resetFilters(focus=true) {
   $('#search').value='';
@@ -253,7 +272,7 @@ function rail() {
     container.replaceChildren();
     for(const [value,label] of items) {
       const b=button('',() => {
-        $(filterId).value=value;applyFilters();
+        $(filterId).value=value;applyFilters(filterId!=='#project-filter');
       },'rail-button');
       b.dataset.railType=type;b.dataset.railValue=value;
       b.setAttribute('aria-pressed',String($(filterId).value===value));
@@ -291,6 +310,7 @@ function showTasks() {
     if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t);
   }
   const keys=[...groups.keys()].sort((a,b)=>grouping==='none'?0:projects?a.localeCompare(b):phases.indexOf(a)-phases.indexOf(b));
+  const fragment=document.createDocumentFragment();
   for(const key of keys) {
     const section=el('div',null,'group');
     if(grouping!=='none') {
@@ -306,14 +326,19 @@ function showTasks() {
       card.append(line,el('span',facts.filter(Boolean).join(' · '),'card-meta'));
       if(t.status==='queued'&&t.readiness)card.append(el('span',t.readiness.ready?'Ready to claim':'Waiting · dependency or scope','readiness'+(t.readiness.ready?'':' readiness-waiting')));
       section.append(card);
-    }list.append(section);
+    }fragment.append(section);
   }
+  list.append(fragment);
   if(focused)[...list.querySelectorAll('[data-task]')].find(b=>b.dataset.task===focused)?.focus();
 }
 function openTask(id) {
   if (!model.byId.has(id)) return;
   switchView('workboard');
-  model.selected=id; $('#workspace').dataset.open='true'; showTasks(); showDetail(); $('#task-title').focus();
+  model.selected=id; $('#workspace').dataset.open='true';
+  // Selecting a card changes only pressed state and inspector; a 500-row board
+  // must not be rebuilt merely because its selection changed.
+  for(const card of $('#tasks').querySelectorAll('[data-task]')){const pressed=String(card.dataset.task===id);if(card.getAttribute('aria-pressed')!==pressed)card.setAttribute('aria-pressed',pressed);}
+  showDetail(); $('#task-title').focus();
 }
 function backToList() {
   $('#workspace').dataset.open='false';
@@ -611,19 +636,21 @@ function showDetail() {
 options($('#status-filter'),[['','All stages'],...phases.map(p=>[p,stage(p)])]);
 const initialPrefs=readPrefs();
 for(const [key,value] of Object.entries(initialPrefs))if(key!=='role')$(prefControls[key]).value=value;
-applyDensity();
-function applyFilters() {
+applyDensity();applyTheme();
+$('#appearance').addEventListener('change',()=>{applyTheme();savePrefs();});
+function applyFilters(persist=true) {
   if(!model.state)return;
   if(model.selected&&!visibleTasks().some(t=>t.id===model.selected)){
     model.selected='';$('#workspace').dataset.open='false';showDetail();
   }
-  savePrefs();showTasks();
+  if(persist===true)savePrefs();showTasks();
 }
-for(const id of ['#project-filter','#status-filter','#ready-filter','#role-filter'])$(id).addEventListener('change',applyFilters);
+for(const id of ['#status-filter','#ready-filter','#role-filter'])$(id).addEventListener('change',()=>applyFilters());
+$('#project-filter').addEventListener('change',()=>applyFilters(false));
 for(const id of ['#group','#sort','#density','#shortcut-mode'])$(id).addEventListener('change',()=>{applyDensity();savePrefs();showTasks();});
-$('#search').addEventListener('input',applyFilters);
+$('#search').addEventListener('input',()=>applyFilters(false));
 $('#reset-view').addEventListener('click',()=>{
-  for(const [key,values] of Object.entries(prefSchema))$(prefControls[key]).value=values[0];
+  for(const [key,values] of Object.entries(prefSchema))if(key!=='theme')$(prefControls[key]).value=values[0];
   applyDensity();savePrefs();applyFilters();$('#view-settings').open=false;$('#search').focus();
 });
 $('#clear').addEventListener('click',clearFilters);
