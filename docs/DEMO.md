@@ -23,7 +23,7 @@ python examples/museum-label/demo.py --keep .museum-demo
 python hq.py --data-dir .museum-demo serve --port 0
 ```
 
-Use a **new directory name** for each retained run: the demo refuses to touch an existing directory. Open the URL the server prints, find **Prepare the pocket sundial label**, and compare the review notes with the two supplied drafts. Press Ctrl+C in the server terminal to stop. Do not commit the retained database.
+Use a **new directory name** for each retained run: the demo refuses to touch an existing directory. Open the URL the server prints, select **Open workboard** or **Workboard**, then find **Prepare the pocket sundial label**, and compare the review notes with the two supplied drafts. Press Ctrl+C in the server terminal to stop. Do not commit the retained database.
 
 ## Optional 60-second demo recording
 

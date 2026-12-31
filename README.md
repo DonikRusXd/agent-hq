@@ -26,7 +26,7 @@ python examples/museum-label/demo.py --keep .demo-board/first-look
 python hq.py --data-dir .demo-board/first-look serve --port 0
 ```
 
-After the server starts, open the exact local URL printed in the terminal. The first command demonstrates a real review workflow with fictional data; it rejects an incorrect draft, accepts a corrected revision, and preserves an isolated demo board. It refuses to overwrite an existing directory. For a repeat, pick a new name in **both** commands. To exercise parallel scopes and blocked dependencies instead, try the [three-worker demo](docs/TEAM_WORKFLOW.md#reproduce-the-whole-workflow).
+After the server starts, open the exact local URL printed in the terminal. The **Overview** is a snapshot of your local board; select **Open workboard** (or the **Workboard** tab) to inspect its tasks. The first command demonstrates a real review workflow with fictional data; it rejects an incorrect draft, accepts a corrected revision, and preserves an isolated demo board. It refuses to overwrite an existing directory. For a repeat, pick a new name in **both** commands. To exercise parallel scopes and blocked dependencies instead, try the [three-worker demo](docs/TEAM_WORKFLOW.md#reproduce-the-whole-workflow).
 
 ### Create your own first task
 
@@ -34,7 +34,7 @@ After the server starts, open the exact local URL printed in the terminal. The f
 python hq.py --data-dir .demo-board/first-task serve --port 0
 ```
 
-Open the exact `http://127.0.0.1:…/` address printed in the terminal. The port is chosen at startup. Select **+ New task** and follow the [five-minute walkthrough](docs/TEAM_WORKFLOW.md#your-first-task) to create, claim, record real evidence and review one task yourself.
+Open the exact `http://127.0.0.1:…/` address printed in the terminal. The port is chosen at startup. On **Overview**, select **+ New task** and follow the [five-minute walkthrough](docs/TEAM_WORKFLOW.md#your-first-task) to create, claim, record real evidence and review one task yourself.
 
 Both routes use disposable boards separate from your real records. Press Ctrl+C in the server terminal to stop; start again using the same directory to see your saved board.
 
@@ -48,6 +48,11 @@ Both routes use disposable boards separate from your real records. Press Ctrl+C 
 For real work, choose a private data directory outside a shared checkout; put the same `--data-dir PATH` before every subcommand. If you omit it, Agent HQ uses a per-user application data directory (or `JARVIS_HQ_DATA_DIR`).
 
 **Learn next:** [terms and practical workflow](docs/TEAM_WORKFLOW.md) · [manual task bundles](docs/BUNDLES.md) · [troubleshooting](docs/TROUBLESHOOTING.md).
+
+## Navigate your workspace
+
+- **Overview** opens first. It shows the total task count, status counts and recent entries from the local board journal. Ready counts marked “loaded” refer to the tasks currently loaded by the dashboard. The self-contained atmospheric background and original line-art numbers are visual design, not a live feed or process telemetry.
+- **Workboard** is the task list and inspector; **Projects** opens project management; **Activity** opens the recorded activity journal.
 
 ## Know the boundaries
 
