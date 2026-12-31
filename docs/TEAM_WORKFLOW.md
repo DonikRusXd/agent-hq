@@ -36,7 +36,7 @@ Use the first checkout directory for the remaining CLI examples. Do not commit t
 
 ## Operate the board yourself
 
-Start a fresh board, for example under `.demo-board/manual`. Keep the same `--data-dir` in every command. In the dashboard, **Claim next** previews the next ready assignment before **Confirm claim**; select a card to see its **Next actions** and blockers. **Preview handoff** lets you read and manually copy the JSON. Create cards in your own project; here the default project named `workspace` is used.
+Start a fresh board, for example under `.demo-board/manual`. Keep the same `--data-dir` in every command. In the dashboard, **Claim next** previews the selected filters before **Confirm claim**. The next matching ready task is selected atomically only after confirmation, so the preview does not identify or reserve a particular task; select a card to see its **Next actions** and blockers. **Preview handoff** lets you read and manually copy the JSON. Create cards in your own project; here the default project named `workspace` is used.
 
 ```console
 python hq.py --data-dir .demo-board/manual create --title "Fix formula" --description "Implement the Fahrenheit-to-Celsius formula; no changes outside mini_converter.py." --file mini_converter.py

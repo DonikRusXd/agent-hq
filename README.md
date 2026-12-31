@@ -14,7 +14,7 @@ python hq.py serve
 
 Open the `http://127.0.0.1:…/` address printed in the terminal. No setup wizard, package install, account, model download or API key is required. Ctrl+C in the terminal stops the server. If you are using a local release ZIP, see [packaging and verification](docs/PACKAGING.md).
 
-In the dashboard, use **+ New task** to define work and **Claim next** to preview and confirm the next ready assignment. Select a card for its readiness and handoff.
+In the dashboard, use **+ New task** to define work and **Claim next** to preview the selected filters and confirm the claim. The server chooses a ready task atomically at confirmation. Select a card for its readiness and handoff.
 
 Want something you can inspect instead of an empty board? Replay a complete, fictional three-worker coding workflow:
 
