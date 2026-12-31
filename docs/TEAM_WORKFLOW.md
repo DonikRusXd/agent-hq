@@ -23,7 +23,7 @@ The goal is to check a fictional museum label against a supplied reference. It i
 
 If your screen looks different, check the current status and available next actions for the selected task, or use `python hq.py --data-dir .demo-board/first-task list` in a separate terminal. The browser and CLI must point to the same board. Stop the server with Ctrl+C when you finish.
 
-Use **Find a task** and **Readiness** to narrow the loaded list; **View & more filters** includes role, grouping, sorting and density. **Reset view preferences** restores the default view. Only these fixed view options persist at the same browser address, not task text, search terms or project names. **Shortcuts** shows keyboard navigation; pressing N opens the new-task dialog, not an automatic creation or claim.
+Use **Find a task** and **Readiness** to narrow the loaded list. On a narrow screen, open **Filters** first to see the filter controls. **View & more filters** includes role, grouping, sorting, density and **Letter shortcuts**. **Reset view preferences** restores the default view. Only the fixed stage, readiness, role, grouping, sort, density and shortcut options persist at the same browser address, not task text, search terms or project names. **Shortcuts** shows keyboard navigation. When letter shortcuts are enabled and you are not typing in a field, N opens the new-task dialog, not an automatic creation or claim. You can disable those shortcuts at any time.
 
 The same workflow is exercised by the [automated museum-label demo](DEMO.md), including a rejected first draft. To learn the CLI with multiple workers, continue below.
 

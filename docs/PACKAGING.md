@@ -35,8 +35,8 @@ These commands require **Git and a trusted Git checkout**, not merely the extrac
 ```console
 python tools/release.py dry-run
 python tools/release.py build --out-dir .
-python tools/release.py verify agent-hq-0.2.1.zip
-python tools/release.py smoke-test agent-hq-0.2.1.zip
+python tools/release.py verify agent-hq-0.3.0.zip
+python tools/release.py smoke-test agent-hq-0.3.0.zip
 ```
 
 Use the current filename printed by the build. See [CHANGELOG.md](../CHANGELOG.md) for release changes. For regular builds, use an existing output directory **outside the checkout** (quote paths with spaces). The builder never overwrites an existing file. Keep the generated ZIP out of Git. No release command uploads anything or creates a tag.

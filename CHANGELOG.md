@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Navigate the local task list with readiness, project, stage and role filters, optional grouping and sorting, and comfortable or compact density. Narrow-screen filters and task details fit a mobile viewport.
+- Use keyboard shortcuts for search, navigation, refresh and opening the new-task dialog; single-key shortcuts can be disabled. Fixed view preferences can be reset and do not persist search terms, project names or task contents.
+- Inspect an existing local board using the read-only workflow doctor (`hq_doctor.py`). It reports readiness, wait cycles and recovery hints for the entire board or a selected project, in Markdown or JSON. It does not claim work, start workers, repair storage or prove external work happened.
+- Improve first-run and troubleshooting guidance, and verify the portable delivery includes Doctor, its dependencies, and both synthetic demos. The application is still local, with explicit human-approved handoffs and no provider calls.
+
 ## 0.2.1
 
 Compatibility and startup corrections:
