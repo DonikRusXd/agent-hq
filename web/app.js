@@ -277,6 +277,7 @@ function reasonText(r) {
   const task=r.task_id ? model.byId.get(r.task_id)?.title || r.task_id : '';
   if(r.code==='dependency_not_done') return 'Dependency: '+task+' · '+(r.status?stage(r.status):'not found');
   if(r.code==='scope_conflict') return 'File scope held by '+task+': '+(r.scopes||[]).join(', ');
+  if(r.code==='wait_cycle') return 'Claim would block unfinished work: '+task+'. Finish that work first or use a disjoint scope.';
   if(r.code==='status_not_queued') return 'Already '+stage(r.status).toLowerCase()+'.';
   return 'Not ready: '+(r.code || 'check server state')+'.';
 }
