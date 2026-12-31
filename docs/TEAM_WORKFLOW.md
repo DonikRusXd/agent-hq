@@ -67,7 +67,7 @@ python hq.py --data-dir .demo-board/manual create --title "Another formula edit"
 python hq.py --data-dir .demo-board/manual readiness CONFLICT_CARD_ID
 ```
 
-A claimed or submitted task holds an advisory scope lease until the workflow releases it; no operating-system lock or automatic expiry is implied. A queued card can report `scope_conflict` with the conflicting task ID and affected scopes, or `dependency_not_done` with the unmet prerequisite. A card not in the queue reports `status_not_queued`. Different projects do not share board scopes, so keep tasks that touch the same source tree in the same project. Paths compare case-insensitively, and parent directories cover descendants. Empty scopes provide no overlap protection.
+A claimed or submitted task holds an advisory scope lease until the workflow releases it; no operating-system lock or automatic expiry is implied. A queued card can report `scope_conflict` with the conflicting task ID and affected scopes, or `dependency_not_done` with the unmet prerequisite. A card not in the queue reports `status_not_queued`. A detected circular wait on a proposed claim reports `wait_cycle`, identifying unfinished work and an overlapping scope. The board rejects that claim; it does not silently release another worker's lease. For recovery of existing stalled claims, see [troubleshooting](TROUBLESHOOTING.md#a-stalled-board-or-circular-wait). Different projects do not share board scopes, so keep tasks that touch the same source tree in the same project. Paths compare case-insensitively, and parent directories cover descendants. Empty scopes provide no overlap protection.
 
 ## Manually hand off to coding agents
 
