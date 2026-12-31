@@ -11,6 +11,7 @@ import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 import workboard as board
 
@@ -112,7 +113,12 @@ class BoardServer(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # HTTPServer.server_bind calls socket.getfqdn(), which can block on
+        # reverse DNS even though this server always uses numeric loopback.
+        # Preserve TCPServer's socket options and bind; name the actual local
+        # endpoint directly instead of performing an unnecessary DNS lookup.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class Handler(BaseHTTPRequestHandler):

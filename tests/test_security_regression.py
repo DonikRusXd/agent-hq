@@ -55,7 +55,9 @@ class Sandbox(unittest.TestCase):
         return proc
 
     def start(self):
-        proc = subprocess.Popen(self.cmd + ["serve", "--port", "0"],
+        cmd = self.cmd + ["serve", "--port", "0"]
+        cmd.insert(1, "-u")
+        proc = subprocess.Popen(cmd,
                                 env=self.env, cwd=self.root,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, encoding="utf-8",
@@ -75,9 +77,22 @@ class Sandbox(unittest.TestCase):
                                   daemon=True)
         thread.start()
         try:
-            url = urlsplit(lines.get(timeout=10).strip())
+            line = lines.get(timeout=10).strip()
         except queue.Empty:
-            self.fail("Synthetic local server did not announce its address")
+            line = ""
+        if not line:
+            # Reap this synthetic server before reading its diagnostics.
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+            thread.join(3)
+            self.fail(f"Synthetic local server did not announce its address (exit {proc.returncode}): "
+                      f"{proc.stderr.read()[-2000:]}")
+        url = urlsplit(line)
         self.assertEqual(url.hostname, "127.0.0.1")
         self.assertGreater(url.port, 0)
         self.port = url.port

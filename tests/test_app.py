@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -67,6 +68,27 @@ class RoundTrip(unittest.TestCase):
             return resp.status, resp.read(), dict(resp.getheaders())
         finally:
             conn.close()
+
+    def test_numeric_loopback_bind_does_not_call_reverse_dns(self):
+        with patch.object(hq.socket, "getfqdn", side_effect=AssertionError("DNS lookup")):
+            with hq.BoardServer(("127.0.0.1", 0), hq.Handler) as server:
+                self.assertEqual(server.server_name, "127.0.0.1")
+                self.assertGreater(server.server_port, 0)
+                self.assertEqual(server.server_address, ("127.0.0.1", server.server_port))
+                worker = threading.Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    self.port = server.server_port
+                    code, body, _ = self.req(path="/api/state", headers={"Host": "invalid.invalid"})
+                    self.assertEqual(code, 403)
+                    code, body, headers = self.req(path="/")
+                    self.assertEqual(code, 200)
+                    self.assertIn(b"Team workboard", body)
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                finally:
+                    server.shutdown()
+                    worker.join(5)
+                    self.assertFalse(worker.is_alive())
 
     def test_macos_default_path_resolves_trusted_home_alias_without_mkdir(self):
         physical = self.root.resolve() / "physical-home"

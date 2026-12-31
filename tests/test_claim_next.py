@@ -333,7 +333,9 @@ class EntryPoints(unittest.TestCase):
         return result.stderr
 
     def start(self):
-        p = subprocess.Popen(self.command("serve", "--port", "0"), cwd=self.root,
+        cmd = self.command("serve", "--port", "0")
+        cmd.insert(1, "-u")
+        p = subprocess.Popen(cmd, cwd=self.root,
                              env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              encoding="utf-8")
         def close():
@@ -346,11 +348,25 @@ class EntryPoints(unittest.TestCase):
                 p.communicate(timeout=3)
         self.addCleanup(close)
         lines = queue.Queue()
-        threading.Thread(target=lambda: lines.put(p.stdout.readline()), daemon=True).start()
+        reader = threading.Thread(target=lambda: lines.put(p.stdout.readline()), daemon=True)
+        reader.start()
         try:
-            parts = urlsplit(lines.get(timeout=10).strip())
+            line = lines.get(timeout=10).strip()
         except queue.Empty:
-            self.fail("Isolated server did not announce its address")
+            line = ""
+        if not line:
+            # Reap this synthetic server before reading its diagnostics.
+            if p.poll() is None:
+                p.terminate()
+            try:
+                p.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=3)
+            reader.join(3)
+            self.fail(f"Isolated server did not announce its address (exit {p.returncode}): "
+                      f"{p.stderr.read()[-2000:]}")
+        parts = urlsplit(line)
         self.assertEqual(parts.hostname, "127.0.0.1")
         self.assertGreater(parts.port, 0)
         self.port = parts.port
