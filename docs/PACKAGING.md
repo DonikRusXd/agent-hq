@@ -35,11 +35,11 @@ These commands require **Git and a trusted Git checkout**, not merely the extrac
 ```console
 python tools/release.py dry-run
 python tools/release.py build --out-dir .
-python tools/release.py verify agent-hq-0.2.0.zip
-python tools/release.py smoke-test agent-hq-0.2.0.zip
+python tools/release.py verify agent-hq-0.2.1.zip
+python tools/release.py smoke-test agent-hq-0.2.1.zip
 ```
 
-Use the current filename printed by the build. For regular builds, use an existing output directory **outside the checkout** (quote paths with spaces). The builder never overwrites an existing file. Keep the generated ZIP out of Git. No release command uploads anything or creates a tag.
+Use the current filename printed by the build. See [CHANGELOG.md](../CHANGELOG.md) for release changes. For regular builds, use an existing output directory **outside the checkout** (quote paths with spaces). The builder never overwrites an existing file. Keep the generated ZIP out of Git. No release command uploads anything or creates a tag.
 
 - **dry-run** prints the exact file list, source commit and expected SHA-256 without writing an archive. The committed **VERSION** file names it.
 - **build** reads only the named regular files from the committed Git objects at HEAD, not the index or working-tree files. Even if someone has staged a change, edited a public file locally, or committed an unrelated database, the builder does not pick it up. Edits meant for release must first be committed. A secret written *inside* an allowed public file can still leak: review the commit before distributing it.

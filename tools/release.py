@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Release policy: exact names, never a directory walk, extension glob or Git archive of ".".
 REQUIRED = (
-    "LICENSE", "VERSION", "README.md", "CONTRIBUTING.md", "SECURITY.md",
+    "LICENSE", "VERSION", "CHANGELOG.md", "README.md", "CONTRIBUTING.md", "SECURITY.md",
     "hq.py", "workboard.py", "tools/start-windows.cmd", "web/app.js", "web/index.html", "web/style.css",
     "docs/ARCHITECTURE.md", "docs/DEMO.md", "docs/THIRD_PARTY.md", "docs/PACKAGING.md",
     "examples/museum-label/demo.py", "examples/museum-label/first-draft.txt",
