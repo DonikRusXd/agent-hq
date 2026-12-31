@@ -1,48 +1,61 @@
 # Agent HQ
 
-**Coordinate coding tasks across multiple assistants from a local board.**
+**A local task board for coordinating coding assistants and people.**
 
-Agent HQ is a local task board for people who work with coding assistants, editors or terminals. Give each worker a concrete task and file scope. See what's ready, prevent overlapping claims, and keep the result with an independent review. You launch your own tools; the board only coordinates work.
+Use it when more than one worker is touching a project: record who claimed each task, which files they intend to change, what depends on that work, and what has been accepted by a reviewer.
 
-## Start in 60 seconds
+Agent HQ does **not** run AI models, open assistant sessions or execute work. You use your own editors and assistants; the board coordinates their tasks manually.
 
-From the checkout containing `hq.py`, use **Python 3.10+** with its standard-library `sqlite3` module:
+## Start here
+
+1. If you have a release ZIP, **extract the entire archive**; otherwise use a Git checkout. Open a terminal in the folder containing `hq.py`. [ZIP and Windows launcher instructions](docs/PACKAGING.md).
+2. You need Python **3.10 or newer** with its standard-library SQLite module. Check it:
+
+   ```console
+   python -c "import sys, sqlite3; print(sys.version.split()[0], sqlite3.sqlite_version)"
+   ```
+
+   If `python` is unavailable, substitute `python3` on macOS/Linux or `py -3` on Windows in every command below. No packages, account or API key are required.
+
+3. Pick one way to try it:
+
+### See a working board (recommended for a first look)
 
 ```console
-python hq.py serve
+python examples/museum-label/demo.py --keep .demo-board/first-look
+python hq.py --data-dir .demo-board/first-look serve --port 0
 ```
 
-Open the `http://127.0.0.1:…/` address printed in the terminal. No setup wizard, package install, account, model download or API key is required. Ctrl+C in the terminal stops the server. If you are using a local release ZIP, see [packaging and verification](docs/PACKAGING.md).
+After the server starts, open the exact local URL printed in the terminal. The first command demonstrates a real review workflow with fictional data; it rejects an incorrect draft, accepts a corrected revision, and preserves an isolated demo board. It refuses to overwrite an existing directory. For a repeat, pick a new name in **both** commands. To exercise parallel scopes and blocked dependencies instead, try the [three-worker demo](docs/TEAM_WORKFLOW.md#reproduce-the-whole-workflow).
 
-In the dashboard, use **+ New task** to define work and **Claim next** to preview the selected filters and confirm the claim. The server chooses a ready task atomically at confirmation. Select a card for its readiness and handoff.
-
-Want something you can inspect instead of an empty board? Replay a complete, fictional three-worker coding workflow:
+### Create your own first task
 
 ```console
-python examples/parallel-release/demo.py --keep .demo-board/parallel-release
-python hq.py --data-dir .demo-board/parallel-release/board serve --port 0
+python hq.py --data-dir .demo-board/first-task serve --port 0
 ```
 
-The first command creates a new, isolated demo with a working Python artifact and actual tests. It refuses an existing output directory. The second opens that board's dashboard. Neither command launches or messages an AI.
+Open the exact `http://127.0.0.1:…/` address printed in the terminal. The port is chosen at startup. Select **+ New task** and follow the [five-minute walkthrough](docs/TEAM_WORKFLOW.md#your-first-task) to create, claim, record real evidence and review one task yourself.
 
-> On Windows, substitute `py -3` for `python` if needed. Copy the actual URL printed by the server, not a predetermined port.
+Both routes use disposable boards separate from your real records. Press Ctrl+C in the server terminal to stop; start again using the same directory to see your saved board.
 
-## How teams use it
+## Use the board on your project
 
-| Step | Operator / worker does |
-| --- | --- |
-| Create | Define a concrete outcome, file scope and any prerequisite cards. |
-| Claim | Take a ready task; overlapping file scopes in the same project cannot be claimed simultaneously. |
-| Work | Open your editor or assistant yourself. Read the task handoff. Report actual progress and evidence. |
-| Review | Submit the result, then have a different reviewer accept or request changes. |
+1. Create a task with a concrete result, a relative file scope and any prerequisite tasks.
+2. Claim a ready task using a worker label. The board checks conflicting scopes in the same project; a claim is not a model launch.
+3. Work in your own editor or assistant. Preview the handoff, share only approved context manually, then report what actually happened.
+4. Submit the result. A separate reviewer verifies the evidence and records acceptance or required changes.
 
-Use the board to coordinate Codex, Claude, other coding assistants or humans **manually**. See the [practical three-worker guide](docs/TEAM_WORKFLOW.md) for CLI commands, readiness and safe handoffs. For a deliberately shared, inspectable handoff across multiple cards, see [task bundles](docs/BUNDLES.md). Try the smaller [museum-label demo](docs/DEMO.md) for just the review loop.
+For real work, choose a private data directory outside a shared checkout; put the same `--data-dir PATH` before every subcommand. If you omit it, Agent HQ uses a per-user application data directory (or `JARVIS_HQ_DATA_DIR`).
+
+**Learn next:** [terms and practical workflow](docs/TEAM_WORKFLOW.md) · [manual task bundles](docs/BUNDLES.md) · [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Know the boundaries
 
-Agent HQ does not run models or commands, discover other sessions, import chat history, manage provider quotas or connect to external tools. Actor labels are not authenticated identities. File scopes are advisory claims, not filesystem locks or access permissions. Work can still conflict outside the board; reserve separate working copies where appropriate.
+- Worker and reviewer labels are **not authenticated identities**. The board does not verify who performed the work or whether a reported test actually ran.
+- File scopes are **advisory claims**, not filesystem locks or access permissions. Separate working copies and actual authorization still matter.
+- Local loopback only. The SQLite board is not application-encrypted. Task briefs, notes and handoffs can contain sensitive text. Review the entire content before sharing; do not paste secrets or expose the server publicly.
 
-It is a single-account, loopback-only application. Board data and handoffs can contain full notes, context and results, stored without application-level encryption. Never paste secrets, expose the server on a public network or treat handoff text as execution permission. Use a separate private directory for real boards (`--data-dir PATH` before the subcommand); the browser and CLI must point at the same board. More: [architecture](docs/ARCHITECTURE.md) · [security](SECURITY.md) · [troubleshooting](docs/TROUBLESHOOTING.md).
+[Architecture](docs/ARCHITECTURE.md) · [Security and privacy](SECURITY.md).
 
 ## Contribute
 
@@ -52,6 +65,4 @@ python -m unittest discover -s tests -v
 python examples/parallel-release/demo.py
 ```
 
-[Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Third-party notices](docs/THIRD_PARTY.md)
-
-[ISC License](LICENSE). Preserve the copyright and permission notice.
+The full test suite is in the Git checkout. [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Third-party notices](docs/THIRD_PARTY.md) · [ISC License](LICENSE).

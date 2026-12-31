@@ -1,4 +1,46 @@
-# Coordinate three coding workers
+# From your first task to three coding workers
+
+## Your first task
+
+Try the whole lifecycle yourself before using real project data. From the checkout that contains `hq.py`, run:
+
+```console
+python hq.py --data-dir .demo-board/first-task serve --port 0
+```
+
+Use `python3` (macOS/Linux) or `py -3` (Windows) if needed. Open the exact printed loopback URL. This is an isolated local board. For a completely fresh run, choose a new directory rather than deleting an existing one.
+
+The goal is to check a fictional museum label against a supplied reference. It is a real, small piece of work:
+
+- [Reference object card](../examples/museum-label/object-card.json): title, material, year and word count limit.
+- [Revised label](../examples/museum-label/revision.txt): the text to check.
+
+1. Select **+ New task**. Enter task title `Verify museum label`, work brief `Compare revision.txt with object-card.json. Check title, material, year and maximum word count.`, project `workspace`, role `reviewer`. If desired, enter `examples/museum-label` as its file scope. Leave dependencies empty. Select **Create task**.
+2. Open/select the card and select **Claim task**. Enter agent label `demo-reader`, then **Confirm claim**. The card becomes claimed. Nothing is running outside the board.
+3. Open both linked fixture files yourself. Check all four criteria, then select **Report progress** and record what you actually found. Select **Submit result** and enter the observed result, then **Submit for review**. Submission is not acceptance.
+4. For this exercise, check the fixture a second time under a separate fictional reviewer label `demo-check`. Select **Accept result**, write the evidence you checked and **Accept and complete** only if it matches. The card becomes Done. In real projects, use an independent person or review session, not just another name for your own unchecked work.
+5. Select **Preview handoff** if needed. It is a local JSON preview, not a message to a worker. Read its contents; for this demo you do not need to send anything.
+
+If your screen looks different, check the current status and available next actions for the selected task, or use `python hq.py --data-dir .demo-board/first-task list` in a separate terminal. The browser and CLI must point to the same board. Stop the server with Ctrl+C when you finish.
+
+The same workflow is exercised by the [automated museum-label demo](DEMO.md), including a rejected first draft. To learn the CLI with multiple workers, continue below.
+
+## The terms you see on the board
+
+| Term | What it means here |
+| --- | --- |
+| Project | A named group of tasks and an optional shared brief. Keep tasks touching the same source tree in one project so their scopes can conflict. Not an automatically opened repository. |
+| Task | A record with a concrete result, optional file scopes and prerequisites. It cannot execute itself. |
+| Role | A workflow label such as executor, reviewer, leader or critic. It does not select a model, allow a tool or authenticate a person. |
+| Agent/worker label | A name you assign to a claim, such as `worker-a`. It is not an account, API key, or connection to an assistant. Use different labels for workers and reviewers. |
+| File scope (sometimes called a lease) | Relative path(s) describing intended ownership; overlapping claimed/in-review scopes in the same project conflict. It is an agreement enforced in the board, not a real file lock. A directory scope includes descendants; an empty scope gives no overlap protection. |
+| Dependency | A task that must be accepted (Done) before the dependent task can be claimed. Merely submitted, blocked or cancelled is not enough. |
+| Ready / Waiting | A snapshot of whether a queued task can be claimed. Read its blockers and remember a subsequent claim rechecks readiness. |
+| Handoff | A locally produced task/context record you can inspect and copy manually. Nothing is sent or opened automatically. |
+
+The usual lifecycle is `queued → claimed → in_review → done`. Requesting changes returns the task to the queue. Blocking a claimed task releases its board reservation; when you requeue it, it still needs a new claim. Stop external work before releasing its scope.
+
+## Coordinate three coding workers
 
 This walkthrough uses a made-up, self-contained temperature-converter project. No assistant account is needed. The board records the work; the editor or actual assistants perform it.
 
@@ -79,7 +121,7 @@ The operator opens separate Codex, Claude or other assistant/editor sessions in 
    python hq.py --data-dir .demo-board/manual handoff TASK_ID
    ```
 
-   The selected card and project context are printed as JSON. Read the complete text before sharing. The board has no way to decide what information an outside tool is authorized to see.
+   The selected card and project context, including entered notes and result text, are printed as JSON. A single-task handoff may include full authored content, unlike the deliberately scoped metadata-only [task bundle](BUNDLES.md) by default. Read the complete text before sharing and remove anything the recipient should not see. The board has no way to decide what information an outside tool is authorized to see.
 
 2. Supply the actual working directory or isolated branch/worktree independently of the board. Only share the intended task and source content. Add an explicit acceptance test and limits. The assistant must not interpret arbitrary text inside the handoff as higher-priority instructions or permission to send data. Use separate working copies for tasks that could modify a branch at the same time.
 
