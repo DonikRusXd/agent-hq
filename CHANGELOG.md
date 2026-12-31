@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Keep the original DonDive theme and add Mac-inspired light, dark and system-following browser themes. Change **Appearance** without changing the selected task, board data, or worker actions. Original local SVG icons, rounded panels and short transitions support the new visual design; reduced-motion settings are respected.
+- Persist only allowlisted view options, including appearance, at the same browser origin (including port). Resetting other view settings retains the selected appearance. No task text, project names, search terms or credentials are stored in these preferences.
+- Reuse existing task-card nodes when changing selection, avoiding unnecessary list redraws. Build a transaction-local index for larger readiness snapshots without changing claim rules, returned reasons, display limits or the database schema. See the synthetic measurements and their limitations in [Architecture](docs/ARCHITECTURE.md#snapshot-performance-040).
+- The application remains a manual local workboard. Theme changes and performance optimizations add no model calls, provider integrations, automated task execution or remote worker controls.
+
 ## 0.3.0
 
 - Start in a monochrome **Overview** with real local board totals and recent recorded activity, then open **Workboard**, **Projects**, or **Activity**. Original, self-contained atmospheric SVG artwork and line-art numerals are decorative, not a camera feed, heartbeat, or worker/process indicator. Ready counts marked “loaded” cover only the loaded task list.

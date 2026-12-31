@@ -30,6 +30,18 @@ A synthetic comparison of the previous implementation and the candidate used the
 
 The mixed fixtures contained active, done, blocked and queued cards with synthetic notes, dependencies and some overlapping scopes. The dense fixture represented 40,000 legitimate blocker reasons, not an ordinary mixed board. Snapshot hashes were identical before and after for all four fixtures. Larger mixed reads benefited; the dense case changed little, and the smaller HTTP result was noisy and did not improve. These numbers are illustrative, not user-PC timings, browser FPS, or a latency guarantee. The full Git checkout includes deterministic regression coverage for scope-index equivalence, reason order, hidden active leases and bounded cache size (`tests/test_performance.py`); the portable runtime does not include developer tests.
 
+### Browser task selection
+
+A separate local Chromium 156 trace used 500 loaded synthetic task rows and 32 selected cards, including a forced layout after each selection. Compare the original DonDive theme before and after using this same scenario; the new Mac light theme has no equivalent pre-change baseline.
+
+| Theme / implementation | Selection median | Selection p95 | Total layout time in the trace | Selected row nodes retained |
+| --- | ---: | ---: | ---: | ---: |
+| DonDive, before | 80.1 ms | 175.3 ms | 1,304.2 ms | 0 / 32 |
+| DonDive, after | 8.0 ms | 14.4 ms | 116.2 ms | 32 / 32 |
+| Mac light, after | 11.2 ms | 74.8 ms | 135.8 ms | 32 / 32 |
+
+No external requests or browser errors were observed in these traces. A 750 ms idle sample made no requests; this is a short synthetic observation, not a guarantee about every system or workflow. Mac light showed more variation in upper-tail selection timing. These selection timings describe this local browser test, not the whole app, arbitrary boards, measured FPS, macOS native performance or a universal speed-up.
+
 ## What “review” means
 
 A worker claims a card and submits a result. That is a request for review, not a “passed” badge. A reviewer should compare a concrete artifact or test outcome with the acceptance criteria, then accept it or ask for a specific change. The board can distinguish actor strings; it cannot prove two different people are behind them. Do not use a role label as a security boundary.
