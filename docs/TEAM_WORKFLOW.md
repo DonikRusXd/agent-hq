@@ -23,6 +23,8 @@ The goal is to check a fictional museum label against a supplied reference. It i
 
 If your screen looks different, check the current status and available next actions for the selected task, or use `python hq.py --data-dir .demo-board/first-task list` in a separate terminal. The browser and CLI must point to the same board. Stop the server with Ctrl+C when you finish.
 
+Use **Find a task** and **Readiness** to narrow the loaded list; **View & more filters** includes role, grouping, sorting and density. **Reset view preferences** restores the default view. Only these fixed view options persist at the same browser address, not task text, search terms or project names. **Shortcuts** shows keyboard navigation; pressing N opens the new-task dialog, not an automatic creation or claim.
+
 The same workflow is exercised by the [automated museum-label demo](DEMO.md), including a rejected first draft. To learn the CLI with multiple workers, continue below.
 
 ## The terms you see on the board
@@ -78,7 +80,7 @@ Use the first checkout directory for the remaining CLI examples. Do not commit t
 
 ## Operate the board yourself
 
-Start a fresh board, for example under `.demo-board/manual`. Keep the same `--data-dir` in every command. In the dashboard, **Claim next** previews the selected filters before **Confirm claim**. The next matching ready task is selected atomically only after confirmation, so the preview does not identify or reserve a particular task; select a card to see its **Next actions** and blockers. **Preview handoff** lets you read and manually copy the JSON. Create cards in your own project; here the default project named `workspace` is used.
+Start a fresh board, for example under `.demo-board/manual`. Keep the same `--data-dir` in every command. In the dashboard, **Claim next** opens a confirmation with a worker label and Project/Role filters. Search, Stage and Readiness filters do not limit this claim. The next matching ready task is selected atomically only after **Confirm claim**, so the preview does not identify or reserve a particular task; select a card to see its status-specific action panel (such as **Ready to claim** or **Waiting to claim**) and blockers. **Preview handoff** lets you read and manually copy the JSON. Create cards in your own project; here the default project named `workspace` is used. In **New task**, use **Choose a dependency from this project** and **Add** for tasks already loaded in the dashboard. If a prerequisite is not in that list, use **Paste dependency IDs (optional)** with the exact ID from the board.
 
 ```console
 python hq.py --data-dir .demo-board/manual create --title "Fix formula" --description "Implement the Fahrenheit-to-Celsius formula; no changes outside mini_converter.py." --file mini_converter.py
