@@ -1,23 +1,33 @@
 # Contributing
 
-Start with a small reproducible change. A useful issue includes the Python version, OS, commands or clicks, expected result and actual result. Create a fresh local board and use made-up names and messages; do not attach your real board or a screenshot of private tasks.
+Small, reproducible contributions are welcome. Prefer a fixture or scenario that somebody else can run without your local machine, private work or an AI account.
 
 ## Development loop
 
-1. From a clean checkout, run `python -m unittest discover -s tests -v`. Use Python 3.10+; dependencies for the core are from the standard library.
-2. Make one focused change. For a lifecycle change, add an isolated test that creates temporary data, checks the success case and checks a meaningful rejection (for example, a second worker trying to claim the same scope).
-3. Run the suite again. If you changed the dashboard, start `python hq.py --data-dir .demo-board serve --port 0`, open the printed address and try the affected action. Verify visible failure feedback as well as success. Never use your real board for a fixture.
-4. State what changed, how you checked it and what you did **not** check. Include screenshots only of synthetic tasks on a newly created board. Before sharing a patch, inspect the staged file list and diff for databases, temporary files, full paths or private notes.
+1. Use Python 3.10+ (standard library only). From a clean checkout:
 
-## Useful contributions
+   ```console
+   python -m unittest discover -s tests -v
+   python examples/museum-label/demo.py
+   python examples/parallel-release/demo.py
+   ```
 
-- A reproducible bug in the claim, dependency or review lifecycle.
-- Tests covering a documented Python version or platform that you actually ran.
-- An accessibility improvement that makes task state or errors easier to understand without relying only on color.
-- A smaller or clearer reproducible demo. Label sample content as fictional.
+2. Make one focused change. If the lifecycle, readiness or file-scope logic changes, add an isolated test using temporary data. Include both a valid path and a meaningful rejection. Do not rely on a real local board or on the order of unrelated tests.
+3. If the dashboard changes, open `python hq.py --data-dir .demo-board/repro serve --port 0` at the printed address; check the actual visible state and failure feedback as well as success. Keyboard-only navigation and understandable error messages are useful checks.
+4. Report the changed files, commands actually run, observed outcomes and limitations. A successful test on one OS is not evidence for all platforms.
+5. Inspect your staged file list and diff for private databases, generated notes, local paths, tokens, logs and screenshots. Only use synthetic data in reproducible reports.
 
-Do not add automatic provider calls, session scanning or public network exposure as incidental changes. Discuss changes to the trust model before implementation. Do not introduce third-party code or assets without recording their origin and applicable terms. For possible security issues, follow [SECURITY.md](SECURITY.md) rather than posting sensitive details in a public issue.
+## Issues and pull requests
+
+- Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md) for a reproducible failure.
+- A [feature request](.github/ISSUE_TEMPLATE/feature_request.md) should describe a real coordination problem, not just a feature name or a speculative metric.
+- Use the [PR checklist](.github/PULL_REQUEST_TEMPLATE.md) to state what you changed, what you actually checked, and what remains uncertain.
+- Do not post suspected vulnerability details, credentials or private records publicly; see [SECURITY.md](SECURITY.md).
+
+Useful contributions include regression tests for dependency ordering and scope claims, actionable UI error feedback, clearer local docs and new synthetic examples. Check [the roadmap](docs/ROADMAP.md) before proposing an extensive change.
+
+Do not add automatic provider calls, session scanning or new network exposure as incidental changes. Discuss any trust-boundary change first. Read the [architecture](docs/ARCHITECTURE.md) and [third-party material guidance](docs/THIRD_PARTY.md) before adding code or assets.
 
 ## Licensing
 
-This project is released under the [ISC License](LICENSE). Submit only contributions you have the right to license under ISC. Preserve the copyright and permission notice, and document the applicable terms and required notices for any separately licensed third-party material.
+This project is released under the [ISC License](LICENSE). Submit only contributions you have the right to license under ISC. Preserve the copyright and permission notice, and document all required third-party terms and notices.

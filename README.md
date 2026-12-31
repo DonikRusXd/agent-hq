@@ -1,65 +1,57 @@
 # Agent HQ
 
-A local task board for work you do across several assistants, editors or terminals. It answers three questions: **Who has this task? What evidence did they leave? Has someone else checked it?** It does not call a model, spend credits or give an assistant permission to run commands.
+**Coordinate coding tasks across multiple assistants from a local board.**
 
-For example, two people or tools can end up editing the same documentation page. Give each change a card with a file scope. The board can reject overlapping claims; a separate reviewer can accept the result or request changes. You do the work in your editor. The board keeps the handoff and the review together.
+Agent HQ is a local task board for people who work with coding assistants, editors or terminals. Give each worker a concrete task and file scope. See what's ready, prevent overlapping claims, and keep the result with an independent review. You launch your own tools; the board only coordinates work.
 
-## Run locally
+## Start in 60 seconds
 
-You need Python **3.10 or newer**, including the standard-library `sqlite3` module. No package installation, account, API key, model download or cloud service is needed. From the directory containing `hq.py`:
+From the checkout containing `hq.py`, use **Python 3.10+** with its standard-library `sqlite3` module:
 
 ```console
 python hq.py serve
 ```
 
-Open the **http://127.0.0.1:…** address printed in the terminal. The port is selected at startup, so copy the actual address rather than a number from a screenshot. Keep the terminal open; press **Ctrl+C** there to stop. On Windows, if your Python command is `py -3`, use that in place of `python` throughout.
+Open the `http://127.0.0.1:…/` address printed in the terminal. No setup wizard, package install, account, model download or API key is required. Ctrl+C in the terminal stops the server. If you are using a local release ZIP, see [packaging and verification](docs/PACKAGING.md).
 
-To try it without mixing demo tasks with your real board, choose a new directory:
+In the dashboard, use **+ New task** to define work and **Claim next** to preview and confirm the next ready assignment. Select a card for its readiness and handoff.
 
-```console
-python hq.py --data-dir .demo-board serve --port 0
-```
-
-The examples create local database files; keep those out of Git. For real projects choose a private data directory outside the checkout. Use the **same directory on every command** that should see the same tasks. `--data-dir` goes **before** the subcommand. The default uses an application data directory named `JarvisHQ-OSS`; you can override it with `JARVIS_HQ_DATA_DIR`.
-
-## Your first handoff
-
-1. **Create** a card with a concrete result to deliver, a role and, where relevant, the files it covers.
-2. **Claim** it under a worker label. Report what you actually examined or tested, including anything you could not check.
-3. **Submit** a result. Submitted is not the same as done: an independent reviewer can send it back or accept it.
-4. **Handoff:** read the card's handoff text, then copy the necessary context into an editor or assistant **yourself**. A handoff does not send anything.
-
-You can also use the command line. Run the first command, then replace `TASK_ID` below with the returned `id` (no angle brackets):
+Want something you can inspect instead of an empty board? Replay a complete, fictional three-worker coding workflow:
 
 ```console
-python hq.py --data-dir .demo-board create --title "Check a museum label" --description "Check the exhibit label against the supplied fictional brief." --role reviewer
-python hq.py --data-dir .demo-board claim TASK_ID --agent copy-reader
-python hq.py --data-dir .demo-board report TASK_ID --agent copy-reader --text "Compared the English label with the fictional exhibit brief."
-python hq.py --data-dir .demo-board submit TASK_ID --agent copy-reader --text "Checked the object, date and wording against the brief."
-python hq.py --data-dir .demo-board review TASK_ID --actor second-reader --decision accepted
-python hq.py --data-dir .demo-board handoff TASK_ID
-python hq.py --data-dir .demo-board list
+python examples/parallel-release/demo.py --keep .demo-board/parallel-release
+python hq.py --data-dir .demo-board/parallel-release/board serve --port 0
 ```
 
-Those notes are example wording, not evidence of work. For a complete result you can check for yourself, follow the [five-minute offline demo](docs/DEMO.md). It includes a fictional exhibit, a real acceptance check and an example of returning work for changes.
+The first command creates a new, isolated demo with a working Python artifact and actual tests. It refuses an existing output directory. The second opens that board's dashboard. Neither command launches or messages an AI.
 
-## What is and isn't included
+> On Windows, substitute `py -3` for `python` if needed. Copy the actual URL printed by the server, not a predetermined port.
 
-- **Included:** task ownership, roles, dependencies, overlapping-scope checks, progress notes, submission, review, a local dashboard and a CLI backed by a SQLite board.
-- **Not included:** automatic model calls; providers or quotas; remote worker control; shell or project-file monitoring; chat-history import; access to a private desktop installation. A role is a label, not a model or a permission.
-- **Local, not multi-tenant:** use this on a computer you trust. Actor labels are not authenticated identities. Scope locks are agreements between board participants, not operating-system file locks. Agent HQ cannot verify that a command in a progress note really ran.
+## How teams use it
 
-## Development
+| Step | Operator / worker does |
+| --- | --- |
+| Create | Define a concrete outcome, file scope and any prerequisite cards. |
+| Claim | Take a ready task; overlapping file scopes in the same project cannot be claimed simultaneously. |
+| Work | Open your editor or assistant yourself. Read the task handoff. Report actual progress and evidence. |
+| Review | Submit the result, then have a different reviewer accept or request changes. |
+
+Use the board to coordinate Codex, Claude, other coding assistants or humans **manually**. See the [practical three-worker guide](docs/TEAM_WORKFLOW.md) for CLI commands, readiness and safe handoffs. For a deliberately shared, inspectable handoff across multiple cards, see [task bundles](docs/BUNDLES.md). Try the smaller [museum-label demo](docs/DEMO.md) for just the review loop.
+
+## Know the boundaries
+
+Agent HQ does not run models or commands, discover other sessions, import chat history, manage provider quotas or connect to external tools. Actor labels are not authenticated identities. File scopes are advisory claims, not filesystem locks or access permissions. Work can still conflict outside the board; reserve separate working copies where appropriate.
+
+It is a single-account, loopback-only application. Board data and handoffs can contain full notes, context and results, stored without application-level encryption. Never paste secrets, expose the server on a public network or treat handoff text as execution permission. Use a separate private directory for real boards (`--data-dir PATH` before the subcommand); the browser and CLI must point at the same board. More: [architecture](docs/ARCHITECTURE.md) · [security](SECURITY.md) · [troubleshooting](docs/TROUBLESHOOTING.md).
+
+## Contribute
 
 ```console
 python hq.py --help
 python -m unittest discover -s tests -v
+python examples/parallel-release/demo.py
 ```
 
-**Privacy:** The SQLite file stores what you type without application-level encryption. A manual handoff may contain the full task brief, notes, submitted result and project context. Read it before sharing; limited pattern filtering is not a secret scrubber.
+[Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Third-party notices](docs/THIRD_PARTY.md)
 
-Read [the architecture and trust boundary](docs/ARCHITECTURE.md), [contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md). Third-party assets and fixtures have their own [provenance rules](docs/THIRD_PARTY.md).
-
-## License
-
-Agent HQ is licensed under the [ISC License](LICENSE). Copyright (c) 2026 DonikRusXd. You may use, modify and distribute the code under the terms of that license. Preserve the required copyright and permission notice.
+[ISC License](LICENSE). Preserve the copyright and permission notice.
