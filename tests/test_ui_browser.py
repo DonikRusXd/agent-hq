@@ -115,6 +115,8 @@ async function reloadReady(){
   await js('window.__hqReloadMarker=true');
   await cmd('Page.reload');
   await wait('!window.__hqReloadMarker && '+qs('#status')+'?.textContent.includes("refreshed") && !'+qs('#refresh')+'?.disabled');
+  assert.equal(await js(qs('#mission')+'.hidden'),false);
+  await click('#nav-workboard');
 }
 const dialogText=t=>wait(qs('#dialog-title')+'.textContent==='+JSON.stringify(t)+' && '+qs('#dialog')+'.open');
 const snap=async name=>{
@@ -154,14 +156,39 @@ async function flow(){
   sid=(await cmd('Target.attachToTarget',{targetId,flatten:true},false)).sessionId;
   await cmd('Runtime.enable');await cmd('Page.enable');await cmd('Network.enable');
   await view(1280,840);await cmd('Page.navigate',{url:base});await wait(qs('#status')+'?.textContent.includes("refreshed")');
+  assert.equal(await js(qs('#mission')+'.hidden'),false);
+  assert.equal(await js(qs('#workbench')+'.hidden'),true);
+  assert.equal(await js(qs('#mission-title')+'.textContent'),'00');
+  assert.equal(await js(qs('#mission-title')+'.getAttribute("aria-label")'),'0 tasks on this workboard');
+  assert.match(await js(qs('#mission-timeline')+'.innerText'),/No local actions recorded/);
+  await snap('00-overview-empty-desktop');
+  await js(qs('#mission-open')+'.focus()');await key('n','KeyN',78);await dialogText('New task');
+  await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
+  await click('#mission-open');assert.equal(await js(qs('#workbench')+'.hidden'),false);
   assert.match(await js(qs('#tasks')+'.innerText'),/queue is empty/);
   assert.match(await js(qs('#tasks')+'.innerText'),/Nothing is sent or started/);
-  await js(qs('#board-heading')+'.focus()');await key('n','KeyN',78);await dialogText('New task');
-  await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
   await snap('01-desktop-empty');
   await click('#new-project');await fill('name','Studio');await fill('summary','Synthetic project for local testing.');await save();
   const a=await task('Prepare tokens <img>','Set the typography scale and audit dark surfaces.');
   const b=await task('Inspect mobile layout','Validate focus order and check real narrow widths.',a);
+  // The alternate overview is driven by the same real board and events.
+  await click('#nav-overview');
+  assert.equal(await js(qs('#mission-title')+'.textContent'),'02');
+  assert.equal(await js('document.querySelectorAll("#mission-title svg path").length'),2);
+  assert.equal(await js(qs('#nav-overview')+'.getAttribute("aria-current")'),'page');
+  assert.ok(await js(qs('#mission-timeline')+'.textContent.includes("Inspect mobile layout")'));
+  await snap('01c-overview-populated-desktop');
+  for(const width of [320,375,1280]){
+    await view(width,812);assert.equal(await noOverflow(),true,'overview overflow at '+width);
+    if(width===375)await snap('01d-overview-mobile');
+  }
+  await view(1280,840);
+  await click('#mission-timeline .mission-event-link');
+  assert.equal(await js(qs('#task-title')+'.textContent'),'Inspect mobile layout');
+  assert.equal(await js(qs('#workbench')+'.hidden'),false);
+  await click('#nav-activity');assert.equal(await js(qs('#activity-journal')+'.open'),true);
+  assert.equal(await js(qs('#nav-activity')+'.getAttribute("aria-current")'),'location');
+  await click('#nav-workboard');await openCard(b);
   assert.match(await js(qs('#detail')+'.innerText'),/Depends on/);
   assert.equal(await js('document.querySelectorAll("#tasks img,#detail img").length'),0);
   const modern=await js('!'+qs('#next')+'.hidden');
@@ -176,9 +203,9 @@ async function flow(){
   await op('Claim task');await dialogText('Claim task');await fill('agent','design-operator');
   await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
   assert.equal(await js(qs('#detail .task-phase')+'.textContent'),'Queued');
-  if(modern){await click('#next');await dialogText('Claim next ready task');await fill('agent','design-operator');await fill('project','Studio');}
+  if(modern){await click('#nav-overview');await click('#mission-claim');await dialogText('Claim next ready task');await fill('agent','design-operator');await fill('project','Studio');}
   else{await op('Claim task');await fill('agent','design-operator');}
-  await save();assert.equal(await js(qs('#detail .sub-id')+'.textContent'),a);
+  await save();assert.equal(await js(qs('#workbench')+'.hidden'),false);assert.equal(await js(qs('#detail .sub-id')+'.textContent'),a);
   assert.equal(await js(qs('#detail .task-phase')+'.textContent'),'Claimed');
   await op('Report progress');await fill('text','Measured actual UI: no layout overflow.');await save();
   await op('Submit result');await fill('text','Verified two responsive breakpoints.');await save();
@@ -266,6 +293,8 @@ async function flow(){
   // An unavailable board displays its stale snapshot and forbids writes until restored.
   await cmd('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});await click('#refresh');
   await wait(qs('#status')+'.textContent.includes("last snapshot")');assert.equal(await js(qs('#new-button')+'.disabled'),true);
+  assert.equal(await js(qs('#mission-new')+'.disabled'),true);
+  assert.match(await js(qs('#mission-context')+'.textContent'),/LAST SNAPSHOT/);
   await cmd('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});await click('#refresh');
   await wait(qs('#status')+'.textContent.includes("refreshed")');
   assert.equal(await js(qs('#new-button')+'.disabled'),false);

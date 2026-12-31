@@ -64,8 +64,10 @@ function button(label, cb, cls) {
 function badge(s) { return el('span', stage(s), 'task-phase phase-'+(phases.includes(s) ? s : 'unknown')); }
 function hint(s) { return el('p', s, 'hint'); }
 function notify(message, err=false, inDialog=false) {
-  const box = $(inDialog && dialog.open ? '#dialog-status' : '#status');
-  box.textContent = message; box.classList.toggle('error', err);
+  const inModal=inDialog && dialog.open;
+  const box=$(inModal?'#dialog-status':'#status');
+  box.textContent=message;box.classList.toggle('error',err);
+  if(!inModal){const other=$('#mission-status');other.textContent=message;other.classList.toggle('error',err);}
 }
 function errorText(error) {
   return error instanceof TypeError ? 'The local server is unreachable.' : (error?.message || 'Unexpected local error.');
@@ -83,11 +85,14 @@ function options(select, pairs, value='') {
 function surfacesBusy() {
   const unavailable = !model.state || model.busy || model.stale;
   $('#refresh').disabled = model.busy;
-  for (const id of ['#new-project','#new-button','#next']) $(id).disabled = unavailable;
+  for (const id of ['#new-project','#new-button','#next','#nav-projects','#mission-new','#mission-claim']) $(id).disabled = unavailable;
   for (const b of document.querySelectorAll('[data-write]')) b.disabled = unavailable || b.dataset.locked === 'true';
   for (const b of dialog.querySelectorAll('button')) b.disabled = model.busy || b.dataset.locked === 'true';
   $('#workspace').setAttribute('aria-busy', String(model.busy));
   $('#sync').dataset.stale=String(model.stale);
+  $('#mission').setAttribute('aria-busy',String(model.busy));
+  $('#mission').dataset.stale=String(model.stale);
+  $('#mission-context').textContent=model.stale?(model.state?'LAST SNAPSHOT · REFRESH REQUIRED':'LOCAL BOARD UNAVAILABLE'):'LOCAL TASK COORDINATION';
 }
 async function snapshot() {
   const data = await api('/api/state');
@@ -106,18 +111,93 @@ async function snapshot() {
   $('#snapshot').textContent='Snapshot: '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   // Older API snapshots lack readiness: do not advertise a claim-next route they don't have.
   $('#next').hidden = !data.tasks.some(t => typeof t.readiness?.ready === 'boolean');
+  $('#mission-claim').hidden=$('#next').hidden;
   const n = data.status;
   const ready=data.tasks.length && !data.tasks.some(t=>typeof t.readiness?.ready==='boolean')?'—':data.tasks.filter(t=>t.status==='queued'&&t.readiness?.ready).length;
   $('#counts').replaceChildren(...[['All tasks',n.total],['Ready (loaded)',ready],['In review',n.tasks.in_review],['Done',n.tasks.done]].map(([name,count],i) => {
     const node=el('div',null,'metric'+(i===1?' metric-ready':'')); node.append(el('small',name),el('strong',count)); return node;
   }));
   $('#mobile-summary').textContent=n.total+' tasks · '+ready+' ready (loaded) · '+n.tasks.in_review+' review · '+n.tasks.done+' done';
+  renderMission(data,ready);
   showTasks(); showDetail(); const journal = $('#events'); journal.replaceChildren();
   for (const e of data.events) {
     const li=el('li'); const date = el('time', new Date(e.time).toLocaleString()); date.dateTime=e.time;
     li.append(date, document.createTextNode(' · '+e.actor+' · '+e.action+(e.detail ? ' · '+e.detail : ''))); journal.append(li);
   }
   if (!data.events.length) journal.append(el('li','No actions recorded yet.'));
+}
+// The overview is an alternate view of the same snapshot, not a second data
+// source. Events are recorded locally by actual board actions; no live feed.
+function displayTime(value){
+  const d=new Date(value);return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+}
+// Original monoline numerical geometry. Only digits from the actual task
+// total select static paths; no font assets, user strings, or remote images.
+const missionGlyphs={
+  '0':'M55 9 C22 9 9 39 9 90 C9 141 22 171 55 171 C88 171 101 141 101 90 C101 39 88 9 55 9 Z',
+  '1':'M17 48 L66 10 H70 V171',
+  '2':'M11 49 C12 23 31 9 54 9 C84 9 101 28 101 53 C101 74 91 89 70 109 L13 169 H104',
+  '3':'M13 27 C27 14 39 9 58 9 C87 9 102 27 102 51 C102 72 85 88 55 88 H49 C85 88 104 104 104 130 C104 156 85 171 56 171 C31 171 14 160 7 142',
+  '4':'M81 171 V9 L8 119 H108',
+  '5':'M98 10 H23 L15 79 C28 67 41 61 58 61 C87 61 102 82 102 115 C102 150 83 171 53 171 C28 171 13 158 8 138',
+  '6':'M95 22 C83 13 71 9 55 9 C22 9 10 37 10 91 V112 C10 151 25 171 55 171 C85 171 101 149 101 116 C101 86 83 65 55 65 C35 65 18 77 10 95',
+  '7':'M8 10 H103 L39 171',
+  '8':'M55 88 C27 88 13 71 13 48 C13 23 29 9 55 9 C81 9 97 23 97 48 C97 71 83 88 55 88 C24 88 9 108 9 131 C9 157 27 171 55 171 C83 171 101 157 101 131 C101 108 86 88 55 88',
+  '9':'M14 156 C26 166 38 171 55 171 C88 171 101 143 101 89 V68 C101 30 85 9 55 9 C25 9 9 31 9 64 C9 94 27 115 55 115 C75 115 93 103 101 84'
+};
+function renderMissionNumber(title,number,total){
+  const ns='http://www.w3.org/2000/svg',picture=document.createElementNS(ns,'svg');
+  picture.setAttribute('class','mission-digits');picture.setAttribute('aria-hidden','true');picture.setAttribute('focusable','false');
+  picture.setAttribute('viewBox','0 0 '+(number.length*118-8)+' 180');picture.setAttribute('preserveAspectRatio','xMinYMid meet');
+  for(const [i,digit] of [...number].entries()){
+    const path=document.createElementNS(ns,'path');path.setAttribute('d',missionGlyphs[digit]||'');
+    path.setAttribute('transform','translate('+(i*118)+' 0)');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');
+    path.setAttribute('stroke-width','3.2');path.setAttribute('stroke-linecap','butt');path.setAttribute('stroke-linejoin','round');picture.append(path);
+  }
+  title.replaceChildren(el('span',number,'sr-only'),picture);title.dataset.digits=String(number.length);
+  title.setAttribute('aria-label',total+' tasks on this workboard');
+}
+function renderMission(data,ready) {
+  const n=data.status,number=String(n.total).padStart(2,'0'),title=$('#mission-title');
+  renderMissionNumber(title,number,n.total);
+  $('#mission-summary').textContent=n.total===0?'The queue is empty. Create your first task when ready.':
+    ready+' ready in the loaded list · '+n.tasks.claimed+' claimed · '+n.tasks.in_review+' in review';
+  const stages=$('#mission-stages');stages.replaceChildren();
+  for(const [label,count] of [['Ready · loaded',ready],['Claimed',n.tasks.claimed],['In review',n.tasks.in_review],['Accepted',n.tasks.done],['Blocked',n.tasks.blocked]]){
+    const item=el('div',null,'mission-stage');item.append(el('small',label),el('strong',String(count).padStart(2,'0')));stages.append(item);
+  }
+  const list=$('#mission-timeline');list.replaceChildren();
+  for(const event of data.events.slice(0,5)){
+    const li=el('li'),time=el('time',displayTime(event.time));time.dateTime=event.time;
+    const body=el('div',null,'mission-event-body'),task=model.byId.get(event.task_id);
+    if(task) {
+      const link=button(task.title,()=>openTask(task.id),'mission-event-link');
+      link.setAttribute('aria-label','Open task: '+task.title);body.append(link);
+    }else body.append(el('strong',event.task_id?'Task event':'Project event'));
+    body.append(el('span',String(event.action).replaceAll('_',' ')+' · '+event.actor));
+    li.append(time,body);list.append(li);
+  }
+  if(!data.events.length)list.append(el('li','No local actions recorded.','mission-empty-event'));
+}
+function switchView(view,focus=false) {
+  const overview=view==='overview';
+  document.body.dataset.view=overview?'overview':'workboard';
+  $('#mission').hidden=!overview;$('#workbench').hidden=overview;
+  $('#nav-activity').removeAttribute('aria-current');
+  for(const [id,active] of [['#nav-overview',overview],['#nav-workboard',!overview]]){
+    if(active)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
+  }
+  if(focus) {
+    if(!overview){$('#workspace').dataset.open='false';$('#board-heading').focus();}
+    else $('#mission-open').focus();
+    window.scrollTo({top:0,behavior:'auto'});
+  }
+}
+function showJournal(){
+  switchView('workboard');
+  $('#nav-workboard').removeAttribute('aria-current');$('#nav-activity').setAttribute('aria-current','location');
+  const journal=$('#activity-journal');journal.open=true;
+  $('#workspace').dataset.open='false';journal.querySelector('summary').focus();journal.scrollIntoView({block:'start'});
 }
 async function refresh() {
   if (model.busy) return;
@@ -128,6 +208,7 @@ async function refresh() {
     if (!model.state) {
       const box = el('div',null,'empty-box'); box.append(el('h3','Board unavailable'),hint('Check the local server, then choose Refresh above.'));
       $('#tasks').replaceChildren(box); showDetail();
+      $('#mission-summary').textContent='Local board unavailable. Choose Refresh to reconnect.';
     }
   } finally { model.busy = false; surfacesBusy(); }
 }
@@ -231,6 +312,7 @@ function showTasks() {
 }
 function openTask(id) {
   if (!model.byId.has(id)) return;
+  switchView('workboard');
   model.selected=id; $('#workspace').dataset.open='true'; showTasks(); showDetail(); $('#task-title').focus();
 }
 function backToList() {
@@ -278,7 +360,7 @@ async function writeAction(verb, args, {select=false, idle=null}={}) {
       body:JSON.stringify({...args,action:verb})});
     saved=true;
     const id=result?.task?.id || result?.id;
-    if(select && id) {model.selected=id; $('#workspace').dataset.open='true';}
+    if(select && id) {switchView('workboard');model.selected=id; $('#workspace').dataset.open='true';}
     dialog.close(); await snapshot();
     const hiddenByFilters=select && id && model.byId.has(id) && !visibleTasks().some(t=>t.id===id);
     if(hiddenByFilters){resetFilters(false);showTasks();showDetail();}
@@ -514,6 +596,13 @@ function showDetail() {
   if(t.files.length){const items=el('ul',null,'scope-list');for(const f of t.files)items.append(el('li',f));scopes.append(items);}
   else scopes.append(hint('No file scopes specified.'));
   showRelations(d,t);
+  const eventSection=section(d,'Recent recorded events'),events=el('ol',null,'task-timeline');
+  for(const event of model.state.events.filter(e=>e.task_id===t.id).slice(0,6)){
+    const li=el('li'),date=el('time',displayTime(event.time));date.dateTime=event.time;
+    li.append(date,el('span',String(event.action).replaceAll('_',' ')+' · '+event.actor));events.append(li);
+  }
+  if(events.childElementCount)eventSection.append(events,button('Open full journal',showJournal,'quiet'));
+  else eventSection.append(hint('No events for this task in the loaded journal.'));
   if(t.notes.length){
     const sec=section(d,'Task notes'),ol=el('ol',null,'notes');for(const n of t.notes)ol.append(el('li',n.actor+' · '+(n.kind||'note')+' · '+n.text));sec.append(ol);
   }
@@ -543,6 +632,14 @@ $('#refresh').addEventListener('click',refresh);
 $('#new-button').addEventListener('click',createTask);
 $('#new-project').addEventListener('click',manageProject);
 $('#next').addEventListener('click',claimNext);
+$('#mission-open').addEventListener('click',()=>switchView('workboard',true));
+$('#nav-overview').addEventListener('click',()=>switchView('overview',true));
+$('#nav-workboard').addEventListener('click',()=>switchView('workboard',true));
+$('#mission-new').addEventListener('click',createTask);
+$('#mission-claim').addEventListener('click',claimNext);
+$('#nav-projects').addEventListener('click',manageProject);
+$('#nav-activity').addEventListener('click',showJournal);
+$('#mission-journal').addEventListener('click',showJournal);
 function showShortcuts() {
   const content=el('div'),list=el('ul',null,'shortcut-list');
   for(const [label,k] of [['Find a task','/'],['New task','N'],['Refresh','R'],['Move between task cards','↑ / ↓'],['Open focused card','Enter'],['Keyboard shortcuts','?']]){
@@ -553,6 +650,7 @@ function showShortcuts() {
 }
 $('#shortcuts').addEventListener('click',showShortcuts);
 function focusSearch() {
+  switchView('workboard');
   if($('#workspace').dataset.open==='true' && window.matchMedia('(max-width:760px)').matches)$('#workspace').dataset.open='false';
   $('#search').focus();
 }
@@ -573,5 +671,5 @@ document.addEventListener('keydown',e=>{
   else if(k==='r'&&!model.busy){e.preventDefault();refresh();}
   else if(k==='?'){e.preventDefault();showShortcuts();}
 });
-$('.skip').addEventListener('click',()=>{$('#workspace').dataset.open='false';});
+$('.skip').addEventListener('click',event=>{event.preventDefault();switchView('workboard',true);});
 refresh();
