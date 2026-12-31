@@ -129,6 +129,38 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "hq_bundle.py, hq_doctor.py"):
             release.snapshot(self.repo)
 
+    def test_smoke_resolves_its_own_temporary_parent_alias_before_doctor(self):
+        real_parent = self.base / "real temp"
+        alias = self.base / "temp alias"
+        real_parent.mkdir()
+        try:
+            alias.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("creating directory symlinks is unavailable")
+        snap = release.snapshot(self.repo)
+        contents = release.archive(snap)
+        make_temp = tempfile.TemporaryDirectory
+
+        class DoctorReached(Exception):
+            pass
+
+        def aliased_temp(*args, **kwargs):
+            return make_temp(*args, dir=alias, **kwargs)
+
+        def assert_canonical_paths(extracted, board):
+            self.assertTrue(extracted.is_dir())
+            self.assertEqual(extracted, extracted.resolve())
+            self.assertEqual(board, board.resolve())
+            self.assertEqual(extracted.parent, board.parent)
+            self.assertEqual(extracted.parent.parent, real_parent.resolve())
+            raise DoctorReached
+
+        with mock.patch.object(release.tempfile, "TemporaryDirectory", side_effect=aliased_temp), \
+                mock.patch.object(release.subprocess, "run"), \
+                mock.patch.object(release, "smoke_doctor", side_effect=assert_canonical_paths):
+            with self.assertRaises(DoctorReached):
+                release.smoke(snap, contents)
+
     def test_modified_appended_missing_and_foreign_input_never_executed(self):
         good = release.archive(release.snapshot(self.repo))
         name = self.base / "test.zip"

@@ -174,7 +174,10 @@ def smoke_doctor(root, board_dir):
 def smoke(snap, verified):
     # This executes trusted project code. It is separate from verification and never runs on arbitrary archives.
     with tempfile.TemporaryDirectory(prefix="agent-hq-zip-test-") as temp:
-        base = Path(temp)
+        # This directory was just created by us, not supplied as a board path.
+        # Resolve platform temp aliases (e.g. macOS /var -> /private/var) here;
+        # keep the doctor's refusal of aliased user-supplied paths intact.
+        base = Path(temp).resolve()
         with zipfile.ZipFile(io.BytesIO(verified)) as z:
             z.extractall(base)
         root = base / snap.prefix
