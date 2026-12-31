@@ -101,6 +101,69 @@ def context(project,summary,projects):
     with tx() as c:
         c.execute('insert into contexts(project,summary,updated) values(?,?,?) on conflict(project) do update set summary=excluded.summary,updated=excluded.updated',(project,summary,now()))
         event(c,None,'context','operator',project);return {'project':project,'summary':summary}
+class _WaitGraph:
+    """Current completion and active-lease waits within one project/transaction."""
+    def __init__(self,c,project):
+        self.tasks={}
+        self.children={}
+        self.leases=[]
+        for row in c.execute(
+                "select id,status,parent_id,files,depends_on from tasks where project=? "
+                "and status not in ('done','cancelled') order by created,id",(project,)):
+            task=dict(row)
+            task['files']=json.loads(task['files'])
+            task['depends_on']=json.loads(task['depends_on'])
+            self.tasks[task['id']]=task
+            self.children.setdefault(task['parent_id'],[]).append(task['id'])
+            if task['status'] in ('claimed','in_review') and task['files']:
+                self.leases.append(task)
+
+    def reachable(self,start):
+        """Traverse dependencies, unfinished children, and current lease waits."""
+        todo=[start]
+        seen=set()
+        while todo:
+            task_id=todo.pop()
+            if task_id in seen or task_id not in self.tasks:
+                continue
+            seen.add(task_id)
+            task=self.tasks[task_id]
+            yield task
+            todo.extend(task['depends_on'])
+            todo.extend(self.children.get(task_id,[]))
+            if task['status']=='queued' and task['files']:
+                todo.extend(lease['id'] for lease in self.leases
+                            if any(intersects(a,b) for a in task['files'] for b in lease['files']))
+
+    def reaches(self,source,target):
+        return any(task['id']==target for task in self.reachable(source))
+
+    def prospective_claim(self,t):
+        """A new lease could make unfinished work wait back on its owner.
+
+        Caller has already established direct claimability, so the candidate
+        has no unfinished dependency or existing lease conflict. Only a task
+        with open children and a nonempty scope can close a new wait cycle.
+        """
+        if not t['files'] or not self.children.get(t['id']):
+            return None
+        for waiting in self.reachable(t['id']):
+            if waiting['id']==t['id'] or waiting['status']!='queued':
+                continue
+            overlapping=[scope for scope in t['files']
+                         if any(intersects(scope,other) for other in waiting['files'])]
+            if overlapping:
+                return {'code':'wait_cycle','task_id':waiting['id'],
+                        'status':'queued','scopes':overlapping}
+        return None
+
+    def prospective_requeue(self,t):
+        """Requeue adds waits on active reservations, without acquiring a lease."""
+        return any(any(intersects(a,b) for a in t['files'] for b in lease['files'])
+                   and self.reaches(lease['id'],t['id']) for lease in self.leases)
+
+
+
 class _Claimability:
     """One transaction's view of dependencies and advisory leases.
 
@@ -111,6 +174,8 @@ class _Claimability:
         self.c=c
         self.statuses={}
         self.leases={}
+        self.unfinished_parents=None
+        self.graphs={}
 
     def _status(self,task_id):
         if task_id not in self.statuses:
@@ -127,6 +192,20 @@ class _Claimability:
                     "and status in ('claimed','in_review') order by created,id",(project,))
             ]
         return self.leases[project]
+
+    def _claim_cycle(self,t):
+        if not t['files']:
+            return None
+        # Ordinary independent claims do not need a graph traversal.
+        if self.unfinished_parents is None:
+            self.unfinished_parents={row[0] for row in self.c.execute(
+                "select distinct parent_id from tasks where parent_id is not null "
+                "and status not in ('done','cancelled')")}
+        if t['id'] not in self.unfinished_parents:
+            return None
+        if t['project'] not in self.graphs:
+            self.graphs[t['project']]=_WaitGraph(self.c,t['project'])
+        return self.graphs[t['project']].prospective_claim(t)
 
     def check(self,t,*,first_only=False):
         reasons=[]
@@ -148,6 +227,10 @@ class _Claimability:
                                         'status':status,'scopes':overlapping})
                         if first_only:
                             break
+            if not reasons:
+                cycle=self._claim_cycle(t)
+                if cycle:
+                    reasons.append(cycle)
         return {'task_id':t['id'],'ready':not reasons,'reasons':reasons}
 
 
@@ -180,6 +263,8 @@ def claim(id,agent):
                 if reason['status'] is None:
                     raise ValueError('Задача не найдена')
                 raise ValueError('Сначала должны завершиться зависимости')
+            if reason['code']=='wait_cycle':
+                raise ValueError("Claim would create a wait cycle. Finish the waiting work first.")
             conflicting=get(c,reason['task_id'])
             raise ValueError('Область занята задачей '+conflicting['id'][:8]+' · '+conflicting['title'])
         return _assign_claim(c,t,agent)
@@ -275,12 +360,21 @@ def _check_delegation(c, parent, child):
         todo.extend(row[0] for row in c.execute(
             "select id from tasks where parent_id=? and status not in ('done','cancelled')", (dep,)))
 
+
+def _check_current_wait_cycle(c,parent,child):
+    """Reject only when this provisional parent -> child edge closes a cycle."""
+    if _WaitGraph(c,parent['project']).reaches(child['id'],parent['id']):
+        raise ValueError("Delegation would create a wait cycle between tasks. "
+                         "Finish an existing blocker or choose a disjoint scope.")
+
+
 def delegate(id,agent,obj,projects):
     agent=_name(agent,100)
     with tx() as c:
         t=_owned(c,id,agent);obj=dict(obj);obj['project']=t['project']
         child=_create(c,obj,projects,agent,id)
         _check_delegation(c,t,child)
+        _check_current_wait_cycle(c,t,child)
         event(c,id,'delegated',agent,child['id']);return child
 def submit(id,agent,result):
     agent=_name(agent,100);result=_text(result,16000,True)
@@ -311,6 +405,8 @@ def requeue(id):
     with tx() as c:
         t=get(c,id)
         if t['status']!='blocked':raise ValueError('Только заблокированная задача')
+        if t['files'] and _WaitGraph(c,t['project']).prospective_requeue(t):
+            raise ValueError("Requeue would create a wait cycle. Release a blocking lease first.")
         c.execute("update tasks set status='queued',assignee=null,updated=? where id=?",(now(),id));event(c,id,'requeued','operator');return get(c,id)
 def listing(*,include_status=False):
     with tx() as c:

@@ -168,6 +168,134 @@ class QueueTest(unittest.TestCase):
             self.claim(task, "worker")
         self.assertEqual(board.listing(include_status=True), before)
 
+    def delegate(self, parent, agent, title, *, files=None, deps=None):
+        return board.delegate(parent["id"], agent,
+                              {"title": title, "description": "Synthetic subtask",
+                               "role": "executor", "files": files or [],
+                               "depends_on": deps or []}, PROJECTS)
+
+    def test_cross_parent_lease_cycle_rejected_and_noncyclic_wait_allowed(self):
+        p = self.new("Parent P", role="leader", files=["scope/a"])
+        q = self.new("Parent Q", role="leader", files=["scope/b"])
+        self.claim(p, "leader-p")
+        self.claim(q, "leader-q")
+        waiting = self.delegate(p, "leader-p", "P waits on Q", files=["SCOPE/B/sub"])
+        self.assertEqual(board.readiness(waiting["id"])["reasons"][0]["task_id"], q["id"])
+        before = board.listing(include_status=True)
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            self.delegate(q, "leader-q", "Q waits on P", files=["scope/a/sub"])
+        self.assertEqual(board.listing(include_status=True), before)
+
+        # Q is not waiting on a child and can finish normally to release its scope.
+        self.finish(q, "leader-q")
+        self.assertEqual(board.claim_next("worker")["task"]["id"], waiting["id"])
+        self.finish(waiting, "worker")
+        self.assertEqual(board.submit(p["id"], "leader-p", "All children done")["status"],
+                         "in_review")
+
+    def test_cross_parent_cycle_through_dependency_and_third_lease(self):
+        p = self.new("Parent P", files=["scope/a"])
+        q = self.new("Parent Q", files=["scope/b"])
+        r = self.new("Parent R", files=["scope/c"])
+        for task, label in ((p, "p"), (q, "q"), (r, "r")):
+            self.claim(task, label)
+        dep = self.new("Depends on Q lease", files=["scope/b/child"])
+        self.delegate(p, "p", "P waits on dependency", deps=[dep["id"]])
+        self.delegate(q, "q", "Q waits on R", files=["scope/c/child"])
+        before = board.listing(include_status=True)
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            self.delegate(r, "r", "R waits on P", files=["scope/A"])
+        self.assertEqual(board.listing(include_status=True), before)
+        # Unrelated work can still be delegated without waiting on the cycle.
+        ok = self.delegate(r, "r", "Independent child", files=["docs"])
+        self.assertTrue(board.readiness(ok["id"])["ready"])
+
+    def test_concurrent_delegations_cannot_both_close_a_wait_cycle(self):
+        p = self.new("Parent P", files=["scope/a"])
+        q = self.new("Parent Q", files=["scope/b"])
+        self.claim(p, "p")
+        self.claim(q, "q")
+        barrier = threading.Barrier(2)
+        def race(parent, worker, scope):
+            barrier.wait(timeout=5)
+            try:
+                return self.delegate(parent, worker, "Child", files=[scope])
+            except ValueError as exc:
+                self.assertIn("cycle", str(exc))
+                return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            left = pool.submit(race, p, "p", "scope/b")
+            right = pool.submit(race, q, "q", "scope/a")
+            outcomes = [left.result(timeout=12), right.result(timeout=12)]
+        self.assertEqual(sum(child is not None for child in outcomes), 1)
+        self.assertEqual(board.status()["total"], 3)
+
+
+    def test_reclaim_parent_skips_latent_lease_cycle_and_explains_why(self):
+        p = self.new("Parent P", role="leader", files=["scope/a"])
+        q = self.new("Parent Q", role="leader", files=["scope/b"])
+        self.claim(q, "q")
+        child_q = self.delegate(q, "q", "Q child", files=["scope/a/sub"])
+        board.block(q["id"], "q", "Pause Q")
+        self.claim(p, "p")
+        child_p = self.delegate(p, "p", "P child", files=["scope/b/sub"])
+        board.requeue(q["id"])
+
+        expected = {"task_id": q["id"], "ready": False, "reasons": [
+            {"code": "wait_cycle", "task_id": child_p["id"], "status": "queued",
+             "scopes": ["scope/b"]}]}
+        self.assertEqual(board.readiness(q["id"]), expected)
+        snapshot = board.listing(include_status=True)
+        self.assertEqual(next(row for row in snapshot["tasks"] if row["id"] == q["id"])["readiness"],
+                         expected)
+        self.assertEqual(board.claim_next(role="leader")["reason"], "no_ready_task")
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            self.claim(q, "q")
+        self.assertEqual(board.listing(include_status=True), snapshot)
+
+        # Old blocked candidate is skipped; the ready child can release the wait.
+        self.assertEqual(board.claim_next("worker")["task"]["id"], child_p["id"])
+        self.finish(child_p, "worker")
+        self.finish(p, "p")
+        self.assertTrue(board.readiness(q["id"])["ready"])
+        self.assertEqual(board.claim_next("q", role="leader")["task"]["id"], q["id"])
+        self.assertEqual(board.claim_next("worker")["task"]["id"], child_q["id"])
+
+    def test_requeue_does_not_close_wait_cycle_but_manual_release_recovers(self):
+        task = self.new("Paused task", files=["scope/a"])
+        holder = self.new("Scope holder", files=["scope/a"])
+        self.claim(task, "worker")
+        board.block(task["id"], "worker", "Pause")
+        self.claim(holder, "owner")
+        child = self.delegate(holder, "owner", "Waits for paused task", deps=[task["id"]])
+        snapshot = board.listing(include_status=True)
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            board.requeue(task["id"])
+        self.assertEqual(board.listing(include_status=True), snapshot)
+
+        # Release only by the normal explicit block transition; the guard itself
+        # never cancels or silently changes another worker's reservation.
+        board.block(holder["id"], "owner", "Release to finish prerequisite")
+        board.requeue(task["id"])
+        self.claim(task, "worker")
+        self.finish(task, "worker")
+        board.requeue(holder["id"])
+        self.claim(holder, "owner")
+        self.assertEqual(board.claim_next("worker")["task"]["id"], child["id"])
+
+    def test_noncyclic_requeue_with_active_scope_lease_is_still_allowed(self):
+        waiting = self.new("Paused", files=["scope/a"])
+        holder = self.new("Independent holder", files=["scope/a"])
+        self.claim(waiting, "worker")
+        board.block(waiting["id"], "worker", "Pause")
+        self.claim(holder, "owner")
+        self.assertEqual(board.requeue(waiting["id"])["status"], "queued")
+        self.assertEqual(board.readiness(waiting["id"])["reasons"][0]["code"],
+                         "scope_conflict")
+        self.finish(holder, "owner")
+        self.assertTrue(board.readiness(waiting["id"])["ready"])
+
+
     def test_invalid_windows_scope_labels(self):
         for file in ("src/a\u0000b", "src/a\nother", "src/a\x7fb", "src/a<b", "src/a>b",
                      'src/a"b', "src/a|b", "src/NUL.txt", "CON", "src/aux/a", "src/prn",
@@ -344,6 +472,39 @@ class EntryPoints(unittest.TestCase):
             for future in writers:
                 future.result(timeout=30)
         self.assertEqual(self.cli("list")["status"]["total"], 16)
+
+    def test_http_wait_cycle_contract_and_nonmutating_rejection(self):
+        p = self.cli("create", "--title", "P", "--description", "Synthetic",
+                     "--role", "leader", "--file", "scope/a")
+        q = self.cli("create", "--title", "Q", "--description", "Synthetic",
+                     "--role", "leader", "--file", "scope/b")
+        self.cli("claim", q["id"], "--agent", "q")
+        self.cli("delegate", q["id"], "--agent", "q", "--title", "Q child",
+                 "--description", "Synthetic", "--file", "scope/a/sub")
+        self.cli("block", q["id"], "--agent", "q", "--text", "Pause")
+        self.cli("claim", p["id"], "--agent", "p")
+        child = self.cli("delegate", p["id"], "--agent", "p", "--title", "P child",
+                         "--description", "Synthetic", "--file", "scope/b/sub")
+        self.cli("requeue", q["id"])
+        self.start()
+        _, current = self.req("GET", "/api/state")
+        self.headers = {"Origin": self.origin, "X-HQ-CSRF": current["csrf"],
+                        "Content-Type": "application/json"}
+        explanation = {"task_id": q["id"], "ready": False, "reasons": [
+            {"code": "wait_cycle", "task_id": child["id"], "status": "queued",
+             "scopes": ["scope/b"]}]}
+        self.assertEqual(self.action({"action": "readiness", "id": q["id"]}),
+                         (200, explanation))
+        self.assertEqual(self.action({"action": "claim", "id": q["id"], "agent": "q"})[0], 400)
+        self.assertEqual(self.action({"action": "claim-next", "role": "leader"}),
+                         (200, {"task": None, "reason": "no_ready_task"}))
+        _, after = self.req("GET", "/api/state")
+        self.assertEqual(after, current)
+        code, result = self.action({"action": "claim-next", "role": "executor",
+                                    "agent": "worker"})
+        self.assertEqual(code, 200)
+        self.assertEqual(result["task"]["id"], child["id"])
+
 
     def raw_post(self, headers, body):
         """Use a write-half-close to make short request lengths observable."""
