@@ -15,6 +15,21 @@ A person may copy a handoff out or enter results back in.
 
 The project is a standalone distribution of the task-board part of a desktop project, not the full desktop assistant. It deliberately omits session scanners, account integrations, native launchers and executable model runners. No provider or model is required to exercise the task lifecycle.
 
+## Snapshot performance (0.4.0)
+
+Readiness for a full board snapshot now uses a transaction-local index of active file scopes instead of comparing every displayed queued scope with every active scope. The index preserves component boundaries, project isolation, reason ordering and leases held by tasks in review. Claim operations still perform their own atomic checks. The existing 500-card display cap stays in place; active scopes from cards outside that window still count.
+
+A synthetic comparison of the previous implementation and the candidate used the same disposable boards on Linux with Python 3.12 and standard-library SQLite. Direct times are median wall-clock measurements of a board snapshot (20 samples, 8 for the dense fixture); HTTP times add loopback request, serialization and client parsing (12 samples, 5 for dense). No production boards or user-machine measurements were used.
+
+| Synthetic fixture | Direct snapshot (before → after) | Loopback HTTP state (before → after) |
+| --- | ---: | ---: |
+| 100 mixed tasks | 5.34 → 4.08 ms | 12.61 → 20.16 ms |
+| 500 mixed tasks | 90.95 → 32.64 ms | 97.41 → 58.39 ms |
+| 1,000 mixed tasks (500 displayed) | 134.73 → 30.91 ms | 190.74 → 63.90 ms |
+| 500 dense-overlap tasks | 101.55 → 100.77 ms | 346.21 → 343.27 ms |
+
+The mixed fixtures contained active, done, blocked and queued cards with synthetic notes, dependencies and some overlapping scopes. The dense fixture represented 40,000 legitimate blocker reasons, not an ordinary mixed board. Snapshot hashes were identical before and after for all four fixtures. Larger mixed reads benefited; the dense case changed little, and the smaller HTTP result was noisy and did not improve. These numbers are illustrative, not user-PC timings, browser FPS, or a latency guarantee. The full Git checkout includes deterministic regression coverage for scope-index equivalence, reason order, hidden active leases and bounded cache size (`tests/test_performance.py`); the portable runtime does not include developer tests.
+
 ## What “review” means
 
 A worker claims a card and submits a result. That is a request for review, not a “passed” badge. A reviewer should compare a concrete artifact or test outcome with the acceptance criteria, then accept it or ask for a specific change. The board can distinguish actor strings; it cannot prove two different people are behind them. Do not use a role label as a security boundary.
