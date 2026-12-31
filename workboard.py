@@ -25,15 +25,21 @@ def _name(s,n=120):
 def _text(s,n=14000,required=False):
     if not isinstance(s,str) or len(s)>n or (required and not s.strip()):raise ValueError('Некорректный текст')
     return s.strip()
+_WINDOWS_DEVICES={'con','prn','aux','nul','conin$','conout$',
+                 *(name+digit for name in ('com','lpt') for digit in '123456789¹²³')}
 def scopes(values):
     if not isinstance(values,list) or len(values)>40:raise ValueError('Максимум 40 областей файлов')
     out=[]
     for v in values:
+        if isinstance(v,str) and any(ord(ch)<32 or ord(ch)==127 or ch in '<>"|' for ch in v):
+            raise ValueError('Недопустимый Windows путь')
         v=_name(v,240).replace('\\','/')
         if v.startswith('/') or ':' in v or any(x in ('..','.') for x in v.split('/')) or '*' in v or '?' in v:raise ValueError('Укажи безопасный относительный путь, без шаблонов')
         parts=[x for x in v.split('/') if x]
         if not parts:raise ValueError('Пустая область')
-        if any(x.endswith(' ') or x.endswith('.') for x in parts):raise ValueError('Недопустимый Windows путь')
+        if any(x.endswith(' ') or x.endswith('.') or
+               x.split('.',1)[0].rstrip(' ').casefold() in _WINDOWS_DEVICES for x in parts):
+            raise ValueError('Недопустимый Windows путь')
         norm='/'.join(parts).casefold()
         if norm not in out:out.append(norm)
     return sorted(out)
@@ -95,18 +101,120 @@ def context(project,summary,projects):
     with tx() as c:
         c.execute('insert into contexts(project,summary,updated) values(?,?,?) on conflict(project) do update set summary=excluded.summary,updated=excluded.updated',(project,summary,now()))
         event(c,None,'context','operator',project);return {'project':project,'summary':summary}
+class _Claimability:
+    """One transaction's view of dependencies and advisory leases.
+
+    Cache only data used by the check; never a mutable snapshot across transactions.
+    A caller which assigns a task must not use this cache after the assignment.
+    """
+    def __init__(self,c):
+        self.c=c
+        self.statuses={}
+        self.leases={}
+
+    def _status(self,task_id):
+        if task_id not in self.statuses:
+            row=self.c.execute('select status from tasks where id=?',(task_id,)).fetchone()
+            self.statuses[task_id]=row['status'] if row else None
+        return self.statuses[task_id]
+
+    def _leases(self,project):
+        if project not in self.leases:
+            self.leases[project]=[
+                (row['id'],row['status'],json.loads(row['files']))
+                for row in self.c.execute(
+                    "select id,status,files from tasks where project=? "
+                    "and status in ('claimed','in_review') order by created,id",(project,))
+            ]
+        return self.leases[project]
+
+    def check(self,t,*,first_only=False):
+        reasons=[]
+        if t['status']!='queued':
+            reasons.append({'code':'status_not_queued','status':t['status']})
+        else:
+            for dep in t['depends_on']:
+                status=self._status(dep)
+                if status!='done':
+                    reasons.append({'code':'dependency_not_done','task_id':dep,'status':status})
+                    if first_only:
+                        break
+            if t['files'] and (not first_only or not reasons):
+                for lease_id,status,held in self._leases(t['project']):
+                    overlapping=[scope for scope in t['files']
+                                 if any(intersects(scope,other) for other in held)]
+                    if overlapping:
+                        reasons.append({'code':'scope_conflict','task_id':lease_id,
+                                        'status':status,'scopes':overlapping})
+                        if first_only:
+                            break
+        return {'task_id':t['id'],'ready':not reasons,'reasons':reasons}
+
+
+def readiness(task_id):
+    """Describe whether a task is currently claimable; not a reservation."""
+    with tx() as c:
+        return _Claimability(c).check(get(c,task_id))
+
+
+def _assign_claim(c,t,agent):
+    # Same transaction as the check, with an additional queued-state guard.
+    changed=c.execute("update tasks set status='claimed',assignee=?,updated=? "
+                      "where id=? and status='queued'",(agent,now(),t['id']))
+    if changed.rowcount!=1:
+        raise ValueError('Задача уже взята или недоступна')
+    event(c,t['id'],'claimed',agent)
+    return get(c,t['id'])
+
+
 def claim(id,agent):
     agent=_name(agent,100)
     with tx() as c:
         t=get(c,id)
-        if t['status']!='queued':raise ValueError('Задача уже взята или недоступна')
-        for d in t['depends_on']:
-            if get(c,d)['status']!='done':raise ValueError('Сначала должны завершиться зависимости')
-        for r in c.execute("select * from tasks where project=? and status in ('claimed','in_review')",(t['project'],)):
-            a=unpack(r)
-            if any(intersects(x,y) for x in t['files'] for y in a['files']):raise ValueError('Область занята задачей '+a['id'][:8]+' · '+a['title'])
-        c.execute("update tasks set status='claimed',assignee=?,updated=? where id=?",(agent,now(),id))
-        event(c,id,'claimed',agent);return get(c,id)
+        checked=_Claimability(c).check(t,first_only=True)
+        if not checked['ready']:
+            reason=checked['reasons'][0]
+            if reason['code']=='status_not_queued':
+                raise ValueError('Задача уже взята или недоступна')
+            if reason['code']=='dependency_not_done':
+                if reason['status'] is None:
+                    raise ValueError('Задача не найдена')
+                raise ValueError('Сначала должны завершиться зависимости')
+            conflicting=get(c,reason['task_id'])
+            raise ValueError('Область занята задачей '+conflicting['id'][:8]+' · '+conflicting['title'])
+        return _assign_claim(c,t,agent)
+
+
+def claim_next(agent='operator',*,project=None,role=None):
+    """Claim the oldest eligible task, skipping blocked candidates atomically.
+
+    Missing filters mean all projects/roles. Empty or invalid filters are errors;
+    an unmatched project/role or no eligible task is a normal empty result.
+    """
+    agent=_name(agent,100)
+    conditions=["status='queued'"]
+    params=[]
+    if project is not None:
+        conditions.append('project=?')
+        params.append(_name(project,120))
+    if role is not None:
+        if not isinstance(role,str) or role not in ROLES:
+            raise ValueError('Неизвестная роль')
+        conditions.append('role=?')
+        params.append(role)
+    with tx() as c:
+        eligible=_Claimability(c)
+        # All queued rows, not merely the most recent 500 displayed by list().
+        # Avoid fetching potentially large notes/results for skipped candidates.
+        query=('select id,project,status,files,depends_on from tasks where '+
+               ' and '.join(conditions)+' order by created,id')
+        for row in c.execute(query,params):
+            task=dict(row)
+            task['files']=json.loads(task['files'])
+            task['depends_on']=json.loads(task['depends_on'])
+            if eligible.check(task,first_only=True)['ready']:
+                return {'task':_assign_claim(c,task,agent),'reason':None}
+        return {'task':None,'reason':'no_ready_task'}
 def _owned(c,id,agent):
     a=get(c,id)
     if a['status']!='claimed' or a['assignee']!=agent:raise ValueError('Задача не закреплена за этим агентом')
@@ -204,17 +312,27 @@ def requeue(id):
         t=get(c,id)
         if t['status']!='blocked':raise ValueError('Только заблокированная задача')
         c.execute("update tasks set status='queued',assignee=null,updated=? where id=?",(now(),id));event(c,id,'requeued','operator');return get(c,id)
-def listing():
+def listing(*,include_status=False):
     with tx() as c:
-        return {'tasks':[unpack(r) for r in c.execute('select * from tasks order by created desc limit 500')],
-                'contexts':[dict(r) for r in c.execute('select * from contexts order by updated desc')],
-                'events':[dict(r) for r in c.execute('select time,task_id,action,actor,detail from events order by n desc limit 100')],
-                'roles':[{'id':x,'label':{'leader':'Руководитель','executor':'Исполнитель','reviewer':'Проверяющий','critic':'Критик'}[x]} for x in ROLES]}
+        eligible=_Claimability(c)
+        tasks=[unpack(row) for row in c.execute(
+            'select * from tasks order by created desc,id desc limit 500')]
+        for task in tasks:
+            task['readiness']=eligible.check(task)
+        snapshot={'tasks':tasks,
+                  'contexts':[dict(r) for r in c.execute('select * from contexts order by updated desc')],
+                  'events':[dict(r) for r in c.execute('select time,task_id,action,actor,detail from events order by n desc limit 100')],
+                  'roles':[{'id':x,'label':{'leader':'Руководитель','executor':'Исполнитель','reviewer':'Проверяющий','critic':'Критик'}[x]} for x in ROLES]}
+        if include_status:
+            snapshot['status']=_status(c)
+        return snapshot
+def _status(c):
+    counts={x:0 for x in STATUSES}
+    for s,n in c.execute('select status,count(*) from tasks group by status'):counts[s]=n
+    return {'tasks':counts,'total':sum(counts.values())}
 def status():
     with tx() as c:
-        counts={x:0 for x in STATUSES}
-        for s,n in c.execute('select status,count(*) from tasks group by status'):counts[s]=n
-        return {'tasks':counts,'total':sum(counts.values())}
+        return _status(c)
 
 
 def detail(id):

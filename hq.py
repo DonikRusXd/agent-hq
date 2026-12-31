@@ -24,6 +24,19 @@ PUBLIC = {
 MAX_BODY = 64 * 1024
 
 
+def _unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("Duplicate JSON key")
+        obj[key] = value
+    return obj
+
+
+def _reject_constant(_):
+    raise ValueError("Non-finite JSON number")
+
+
 def data_dir(explicit=None):
     value = explicit or os.environ.get("JARVIS_HQ_DATA_DIR")
     if value:
@@ -43,9 +56,10 @@ def projects():
 
 
 def state():
-    state = board.listing()
-    state.update(projects=projects(), status=board.status())
-    return state
+    snapshot = board.listing(include_status=True)
+    snapshot["projects"] = sorted({DEFAULT_PROJECT,
+                                   *(entry["project"] for entry in snapshot["contexts"])})
+    return snapshot
 
 
 def dispatch(action, args):
@@ -57,9 +71,14 @@ def dispatch(action, args):
         return board.context(name, args.get("summary", ""), [name])
     if action == "create":
         return board.create(args, projects())
+    if action == "claim-next":
+        return board.claim_next(args.get("agent", "operator"),
+                                project=args.get("project"), role=args.get("role"))
     task = args.get("id")
     if not isinstance(task, str) or not task or len(task) > 64:
         raise ValueError("Select a task")
+    if action == "readiness":
+        return board.readiness(task)
     if action == "handoff":
         item = board.detail(task)
         return {"format": "jarvis-hq-handoff/v1", "task": item["task"],
@@ -163,11 +182,12 @@ class Handler(BaseHTTPRequestHandler):
                 or not sent[0].isascii() or not secrets.compare_digest(sent[0], self.server.csrf)):
             self.reply(403, {"error": "Refresh the local dashboard and try again"})
             return
-        if self.headers.get_content_type() != "application/json":
+        if (len(self.headers.get_all("Content-Type", [])) != 1 or
+                self.headers.get_content_type() != "application/json"):
             self.reply(415, {"error": "Expected application/json"})
             return
         lengths = self.headers.get_all("Content-Length", [])
-        if (self.headers.get("Transfer-Encoding") or len(lengths) != 1 or
+        if (self.headers.get_all("Transfer-Encoding", []) or len(lengths) != 1 or
                 len(lengths[0]) > 8 or not lengths[0].isascii() or not lengths[0].isdigit()):
             self.reply(400, {"error": "Invalid request length"})
             return
@@ -176,11 +196,21 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(413, {"error": "Request too large"})
             return
         try:
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            raw = self.rfile.read(length)
+        except TimeoutError:
+            self.reply(408, {"error": "Request body timed out"})
+            return
+        if len(raw) != length:
+            self.reply(400, {"error": "Incomplete request body"})
+            return
+        try:
+            body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object,
+                              parse_constant=_reject_constant)
             if type(body) is not dict or type(body.get("action")) is not str:
                 raise ValueError("Expected an action")
-            # Reject unpaired surrogate code points before persisting or writing JSON.
-            json.dumps(body, ensure_ascii=False).encode("utf-8")
+            # Reject unpaired surrogates/non-finite floats (including overflow
+            # of valid exponent syntax) before persisting or writing JSON.
+            json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
             result = dispatch(body["action"], body)
             self.reply(200, result)
         except (ValueError, RecursionError) as exc:
@@ -197,7 +227,13 @@ def arg_parser():
     sub = p.add_subparsers(dest="action", required=True)
     server = sub.add_parser("serve", help="start the loopback dashboard; Ctrl+C to stop")
     server.add_argument("--port", type=int, default=0, help="0 selects a free port")
-    sub.add_parser("list", help="show board, contexts, role labels, and voluntary activity")
+    sub.add_parser("list", help="show board, readiness, contexts, role labels, and voluntary activity")
+    next_task = sub.add_parser("claim-next", help="claim the oldest ready task that matches filters")
+    next_task.add_argument("--agent", default="operator", help="assignee label (default: operator)")
+    next_task.add_argument("--project", help="only consider tasks in this project")
+    next_task.add_argument("--role", choices=board.ROLES, help="only consider tasks with this role")
+    ready = sub.add_parser("readiness", help="explain why a task can or cannot be claimed now")
+    ready.add_argument("id")
     add = sub.add_parser("project", help="add or update a named local project")
     add.add_argument("--name", required=True)
     add.add_argument("--summary", default="")
