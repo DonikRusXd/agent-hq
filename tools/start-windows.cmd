@@ -23,13 +23,15 @@ goto launch
 set "interpreter=python.exe"
 :launch
 if /i "%~1"=="--check" goto checked
-if not defined JARVIS_HQ_DATA_DIR if defined LOCALAPPDATA set "JARVIS_HQ_DATA_DIR=%LOCALAPPDATA%\AgentHQ-Board"
+rem Do not override the runtime default or the caller's JARVIS_HQ_DATA_DIR.
 echo Open the local address printed below. To stop, press Ctrl+C here.
 %interpreter% -B hq.py serve --port 0
 if errorlevel 1 goto failed
 goto done
 :checked
 echo Agent HQ: Python and SQLite are available.
+%interpreter% -B -c "import hq; print(hq.data_dir())"
+if errorlevel 1 goto failed
 :done
 popd
 exit /b 0

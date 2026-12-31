@@ -27,6 +27,8 @@ REQUIRED = (
 # Public extensions can be integrated separately. If one file of a feature is
 # present, its entire named group must exist as regular files in the same commit.
 FEATURES = (
+    (".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
+     ".github/PULL_REQUEST_TEMPLATE.md"),
     ("hq_bundle.py", "docs/BUNDLES.md"), ("docs/TEAM_WORKFLOW.md",), ("docs/TROUBLESHOOTING.md",), ("docs/ROADMAP.md",),
     ("examples/parallel-release/demo.py", "examples/parallel-release/fixture/mini_converter.py",
      "examples/parallel-release/fixture/test_mini_converter.py", "examples/parallel-release/fixture/USAGE.md",

@@ -7,6 +7,7 @@ import os
 import stat
 import subprocess
 import tempfile
+import sys
 import unittest
 from unittest import mock
 import zipfile
@@ -88,6 +89,19 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "not a regular Git file"):
             release.snapshot(self.repo)
 
+    def test_named_contribution_templates_only(self):
+        names = (".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
+                 ".github/PULL_REQUEST_TEMPLATE.md")
+        for name in (*names, ".github/workflows/ignored-fixture.yml"):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"public template fixture\n")
+        git(self.repo, "add", ".github")
+        git(self.repo, "commit", "-qm", "public templates and excluded workflow")
+        selected = release.snapshot(self.repo).files
+        self.assertTrue(set(names).issubset(selected))
+        self.assertNotIn(".github/workflows/ignored-fixture.yml", selected)
+
     def test_partial_feature_and_invalid_version_fail_closed(self):
         (self.repo / "hq_bundle.py").write_bytes(b"# example\n")
         git(self.repo, "add", "hq_bundle.py")
@@ -112,6 +126,31 @@ class ReleaseTests(unittest.TestCase):
                     name.write_bytes(payload)
                     self.assertEqual(self.run_cli("smoke-test", name), 1)
             smoke.assert_not_called()
+
+
+@unittest.skipUnless(os.name == "nt", "Windows launcher only")
+class LauncherTests(unittest.TestCase):
+    def test_launcher_and_runtime_resolve_the_same_board_location(self):
+        with tempfile.TemporaryDirectory(prefix="agent-hq-launcher-unit-") as folder:
+            base = Path(folder)
+            env = dict(os.environ, LOCALAPPDATA=str(base / "fake profile"), PYTHONIOENCODING="utf-8")
+            env.pop("JARVIS_HQ_DATA_DIR", None)
+            root = release.ROOT
+            for override in (False, True):
+                if override:
+                    env["JARVIS_HQ_DATA_DIR"] = str(base / "custom board")
+                args = ["cmd.exe", "/d", "/c", r"tools\start-windows.cmd", "--check"]
+                launched = subprocess.run(args, cwd=root, env=env, text=True, encoding="utf-8",
+                                        capture_output=True, check=True, timeout=20).stdout
+                cli = subprocess.run([sys.executable, "-B", "-c", "import hq; print(hq.data_dir())"],
+                                     cwd=root, env=env, text=True, encoding="utf-8",
+                                     capture_output=True, check=True, timeout=20).stdout.strip()
+                expected = base / ("custom board" if override else "fake profile")
+                if not override:
+                    expected /= "JarvisHQ-OSS"
+                self.assertEqual(Path(cli), expected)
+                self.assertEqual(Path(launched.strip().splitlines()[-1]), expected)
+                self.assertFalse(expected.exists(), "--check must not create a board")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ Use Python 3.10 or newer with the standard-library SQLite module. Extract the **
 
 ```powershell
 python -c "import sys, sqlite3; print(sys.version.split()[0], sqlite3.sqlite_version)"
-python hq.py --data-dir "$env:LOCALAPPDATA\AgentHQ-Board" serve --port 0
+python hq.py serve --port 0
 ```
 
 If Windows recognizes the Python launcher but not `python`, use `py -3` instead. You do not need to run as Administrator.
@@ -19,10 +19,10 @@ If Windows recognizes the Python launcher but not `python`, use `py -3` instead.
 
 ```sh
 python3 -c "import sys, sqlite3; print(sys.version.split()[0], sqlite3.sqlite_version)"
-python3 hq.py --data-dir "$HOME/.local/share/agent-hq-board" serve --port 0
+python3 hq.py serve --port 0
 ```
 
-Open the **http://127.0.0.1:…/** address printed in that terminal. The port changes on purpose. To stop, press **Ctrl+C** in the same terminal. Use the same private data directory when restarting or running CLI commands. Python older than 3.10, or a missing `sqlite3` import? Install a supported Python build with SQLite, not a package named “sqlite3” from pip.
+Open the **http://127.0.0.1:…/** address printed in that terminal. The port changes on purpose. To stop, press **Ctrl+C** in the same terminal. Use the same private data directory when restarting or running CLI commands. The launcher, CLI and those commands use the same default board: the `JarvisHQ-OSS` folder below `LOCALAPPDATA` on Windows, `~/Library/Application Support` on macOS, or `XDG_DATA_HOME` (falling back to `~/.local/share`) on Linux. You can set `JARVIS_HQ_DATA_DIR` for all commands, including the Windows launcher, or use `--data-dir PATH` before the subcommand. Python older than 3.10, or a missing `sqlite3` import? Install a supported Python build with SQLite, not a package named “sqlite3” from pip.
 
 **Try it without real data.** Run `python examples/museum-label/demo.py` (or `python3` on macOS/Linux). It takes the example through a rejected draft and an accepted revision on a disposable board. No dashboard or registration needed. See [the example](DEMO.md).
 
@@ -46,7 +46,7 @@ Use the current filename printed by the build. For regular builds, use an existi
 - **verify** compares every archive byte (including member names, content and metadata) against a reconstruction from this checkout's committed release inputs. It does not execute code or extract the archive. An identically named ZIP from a different source snapshot is not interchangeable. If distributing a checksum, share it via an independently trusted channel; this project does not sign archives.
 - **smoke-test** performs that verification first, extracts to a fresh temporary directory, runs the shipped fictional demo(s), then starts the extracted dashboard and requests the HTML, JavaScript and stylesheet over local loopback. It stops the child server and cleans up the temporary board. Run only with a trusted checkout. No Python packages, internet service, production data, credentials or model calls are involved.
 
-Two builds of the same release inputs should have identical bytes across checkouts: sorted forward-slash names under one versioned folder, fixed timestamps and file modes, canonical Git blob contents and no compression-library variability (stored ZIP). Git metadata, CI, developer tests, credentials, live boards and workstation paths are not release inputs. The full test suite and release builder live in the Git checkout.
+Two builds of the same release inputs should have identical bytes across checkouts: sorted forward-slash names under one versioned folder, fixed timestamps and file modes, canonical Git blob contents and no compression-library variability (stored ZIP). Git metadata, CI, developer tests, credentials, live boards and workstation paths are not release inputs. The explicitly named public contribution templates (Markdown only) are included so the offline links in CONTRIBUTING.md still work. The full test suite and release builder live in the Git checkout.
 
 ## Platform coverage
 
