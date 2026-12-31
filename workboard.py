@@ -2,6 +2,7 @@
 from __future__ import annotations
 import pathlib, os, sqlite3, json, uuid, datetime as dt, re
 from contextlib import contextmanager
+from bisect import bisect_left
 DB: pathlib.Path | None = None
 ROLES=['leader','executor','reviewer','critic']
 STATUSES=['queued','claimed','in_review','done','blocked','cancelled']
@@ -164,6 +165,69 @@ class _WaitGraph:
 
 
 
+class _ScopeIndex:
+    """Transaction-local exact/ancestor/descendant lookup of active scopes.
+
+    Leases are supplied in the existing created/id order. The index returns
+    reasons in the same order and each overlapping candidate scope in its
+    original order. It is never retained across a transaction or a write.
+    """
+    def __init__(self,leases):
+        self.leases=leases
+        self.owners={}
+        for rank,(_task_id,_status,held) in enumerate(leases):
+            for scope in held:
+                self.owners.setdefault(scope,set()).add(rank)
+        self.paths=sorted(self.owners)
+        self.query_cache={}
+        self.cached_ranks=0
+
+    def _ranks(self,scope):
+        cached=self.query_cache.get(scope)
+        if cached is not None:
+            return cached
+        # A held ancestor or exact match is a component-prefix, not a
+        # mere string prefix (for example src/a never reserves src/ab).
+        owners=set(self.owners.get(scope,()))
+        pos=scope.find('/')
+        while pos!=-1:
+            owners.update(self.owners.get(scope[:pos],()))
+            pos=scope.find('/',pos+1)
+        # All held descendants occupy one contiguous lexicographic range.
+        prefix=scope+'/'
+        start=bisect_left(self.paths,prefix)
+        while start<len(self.paths):
+            path=self.paths[start]
+            if not path.startswith(prefix):
+                break
+            owners.update(self.owners[path])
+            start+=1
+        ranks=tuple(sorted(owners))
+        # Repeated broad requests are common in a dense queue. Memoize only
+        # bounded, structural results in this transaction, not full cards.
+        if len(self.query_cache)<256 and self.cached_ranks+len(ranks)<=16384:
+            self.query_cache[scope]=ranks
+            self.cached_ranks+=len(ranks)
+        return ranks
+
+    def overlaps(self,scopes):
+        if len(scopes)==1:
+            scope=scopes[0]
+            for rank in self._ranks(scope):
+                task_id,status,_held=self.leases[rank]
+                yield task_id,status,[scope]
+            return
+        matches={}
+        for scope in scopes:
+            # A lease can hold several matching paths; report each candidate
+            # scope once, just like the previous any(intersects(...)) check.
+            for rank in self._ranks(scope):
+                matches.setdefault(rank,[]).append(scope)
+        for rank in sorted(matches):
+            task_id,status,_held=self.leases[rank]
+            yield task_id,status,matches[rank]
+
+
 class _Claimability:
     """One transaction's view of dependencies and advisory leases.
 
@@ -174,6 +238,7 @@ class _Claimability:
         self.c=c
         self.statuses={}
         self.leases={}
+        self.scope_indexes={}
         self.unfinished_parents=None
         self.graphs={}
 
@@ -219,9 +284,19 @@ class _Claimability:
                     if first_only:
                         break
             if t['files'] and (not first_only or not reasons):
-                for lease_id,status,held in self._leases(t['project']):
-                    overlapping=[scope for scope in t['files']
-                                 if any(intersects(scope,other) for other in held)]
+                leases=self._leases(t['project'])
+                if first_only:
+                    # Claims stop after the first blocker and can benefit from
+                    # the old early-exit scan. Keep the write path unchanged.
+                    conflicts=((lease_id,status,[scope for scope in t['files']
+                                if any(intersects(scope,other) for other in held)])
+                               for lease_id,status,held in leases)
+                else:
+                    project=t['project']
+                    if project not in self.scope_indexes:
+                        self.scope_indexes[project]=_ScopeIndex(leases)
+                    conflicts=self.scope_indexes[project].overlaps(t['files'])
+                for lease_id,status,overlapping in conflicts:
                     if overlapping:
                         reasons.append({'code':'scope_conflict','task_id':lease_id,
                                         'status':status,'scopes':overlapping})
