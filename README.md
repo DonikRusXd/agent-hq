@@ -53,7 +53,7 @@ For real work, choose a private data directory outside a shared checkout; put th
 
 - **Overview** opens first. It shows the total task count, status counts and recent entries from the local board journal. Ready counts marked “loaded” refer to the tasks currently loaded by the dashboard. The self-contained atmospheric background and original line-art numbers are visual design, not a live feed or process telemetry.
 - **Workboard** is the task list and inspector; **Projects** opens project management; **Activity** opens the recorded activity journal.
-- Use **Appearance** in the top bar to keep the original **DonDive** look or switch to **Mac light**, **Mac dark** or **Mac system** (follows the browser/system color preference). These are browser themes, not native operating-system integrations. Local icons and artwork need no external assets; changing appearance does not change board data or start work.
+- Use **Appearance** in the navigation area (at the bottom of the left sidebar in wide Mac-themed layouts; otherwise in the header) to keep the original **DonDive** look or switch to **Mac light**, **Mac dark** or **Mac system** (follows the browser/system color preference). These are browser themes, not native operating-system integrations. Local icons and artwork need no external assets; changing appearance does not change board data or start work.
 
 ## Know the boundaries
 
