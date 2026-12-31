@@ -27,7 +27,9 @@ class BundleTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # System temp roots may be aliases, e.g. /var -> /private/var on macOS.
+        # Resolve our own trusted scratch root, not arbitrary exporter inputs.
+        self.root = Path(tmp.name).resolve()
         self.data = self.root / "board #1"
         self.path = self.data / "board.sqlite3"
         override = patch.object(board, "DB", self.path)
@@ -148,6 +150,26 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(p.stdout, b"")
         for value in (r"\\host\board", "//host/path", "file://server/path"):
             self.assertRaises(bundle.BundleError, bundle.db_path, value)
+
+    def test_explicit_symlink_input_and_output_remain_refused(self):
+        alias = self.root / "board-alias"
+        target = self.root / "output-real"
+        target.mkdir()
+        output_alias = self.root / "output-alias"
+        try:
+            alias.symlink_to(self.data, target_is_directory=True)
+            output_alias.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Local symbolic links unavailable")
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(bundle.BundleError, "symlinks or junctions"):
+            bundle.read_bundle(alias, PROJECT)
+        result = self.cli("--data-dir", self.data, "--project", PROJECT,
+                          "--output", output_alias / "handoff.json")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_details_are_literal_and_terminal_controls_removed(self):
         with closing(sqlite3.connect(self.path)) as conn, conn:

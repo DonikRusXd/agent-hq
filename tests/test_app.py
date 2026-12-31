@@ -8,7 +8,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
+
+import hq
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "hq.py"
@@ -64,6 +67,21 @@ class RoundTrip(unittest.TestCase):
             return resp.status, resp.read(), dict(resp.getheaders())
         finally:
             conn.close()
+
+    def test_macos_default_path_resolves_trusted_home_alias_without_mkdir(self):
+        physical = self.root.resolve() / "physical-home"
+        physical.mkdir()
+        alias = self.root.resolve() / "home-alias"
+        try:
+            alias.symlink_to(physical, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Local symbolic links unavailable")
+        with (patch.object(hq.sys, "platform", "darwin"),
+              patch.object(hq.Path, "home", return_value=alias), patch.dict(os.environ)):
+            os.environ.pop("JARVIS_HQ_DATA_DIR", None)
+            expected = physical / "Library" / "Application Support" / "JarvisHQ-OSS"
+            self.assertEqual(hq.data_dir(), expected)
+            self.assertFalse(expected.exists())
 
     def test_cli_queue_real_database(self):
         self.cli("project", "--name", "sample", "--summary", "Use the documented API")

@@ -47,7 +47,7 @@ def data_dir(explicit=None):
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
-    return base / "JarvisHQ-OSS"
+    return (base / "JarvisHQ-OSS").resolve()
 
 
 def projects():

@@ -148,8 +148,12 @@ class LauncherTests(unittest.TestCase):
                 expected = base / ("custom board" if override else "fake profile")
                 if not override:
                     expected /= "JarvisHQ-OSS"
-                self.assertEqual(Path(cli), expected)
-                self.assertEqual(Path(launched.strip().splitlines()[-1]), expected)
+                # Windows TEMP may use the 8.3 spelling of the existing parent.
+                # The board directory does not exist yet, so compare canonical
+                # paths rather than requiring textual equality or samefile().
+                expected = expected.resolve()
+                self.assertEqual(Path(cli).resolve(), expected)
+                self.assertEqual(Path(launched.strip().splitlines()[-1]).resolve(), expected)
                 self.assertFalse(expected.exists(), "--check must not create a board")
 
 
