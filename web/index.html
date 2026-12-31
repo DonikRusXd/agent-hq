@@ -1,13 +1,54 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Jarvis HQ · Workboard</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header><a class="brand" href="/">J<span> / </span>HQ</a><span>WORKBOARD</span><span class="local"><b>●</b> Local only</span></header>
-<main><p class="eyebrow">OPERATIONS / MANUAL COORDINATION</p><h1>Team workboard</h1><p class="intro">Plan tasks, reserve file scopes, and review results. Agents are labels for the people or tools you work with. Nothing runs automatically.</p>
-<div class="top"><button id="refresh">Refresh</button><span id="status" role="status" aria-live="polite">Loading board…</span></div>
-<div class="summary" id="counts"></div>
-<div class="layout"><section aria-label="Task queue"><div class="title"><h2>Task queue</h2><label>Status <select id="status-filter"><option value="">All</option></select></label></div>
-<details><summary>+ Create task</summary><form id="new-task"><label>Title<input name="title" required maxlength="180"></label><label>Brief<textarea name="description" required maxlength="16000"></textarea></label><div class="pair"><label>Project<select name="project"></select></label><label>Role<select name="role"></select></label></div><label>File scopes <small>one relative path per line; optional</small><textarea name="files" placeholder="src/components"></textarea></label><label>Dependencies <small>task IDs, one per line; optional</small><textarea name="depends_on"></textarea></label><button class="primary">Add to queue</button></form></details>
-<details><summary>+ Add or update project</summary><form id="project"><label>Project name<input name="name" required maxlength="120"></label><label>Shared brief<textarea name="summary" maxlength="24000"></textarea></label><button>Save project</button></form></details>
-<div id="tasks" aria-live="polite"></div></section>
-<section id="detail" aria-label="Task details"><div class="empty"><p class="eyebrow">INSPECTOR</p><h2>Select a task</h2><p>Choose a task from the queue to claim, report, review, or copy a handoff.</p></div></section></div>
-<details class="journal"><summary>Activity journal</summary><p>Only actions and summaries entered into this board, not terminal output.</p><ol id="events"></ol></details>
-</main><footer>JARVIS HQ / OFFLINE WORKSPACE <span>No accounts · no remote calls</span></footer></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jarvis HQ · Team workboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a href="#board-heading" class="skip">Skip to task list</a>
+  <header class="mast"><div class="wrap mast-inner">
+    <span class="brand"><span class="monogram" aria-hidden="true">H<span>Q</span></span> Jarvis HQ</span>
+    <span class="local">Local workspace</span>
+  </div></header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="page-heading"><div>
+      <p class="kicker">OPERATIONS DESK</p>
+      <h1 id="page-heading">Team workboard</h1>
+      <p>Coordinate work by hand. Tasks, file scopes and reviews stay on this device.</p>
+    </div><div class="hero-actions">
+      <button type="button" id="new-project" disabled>Manage project</button>
+      <button type="button" class="primary" id="new-button" disabled>+ New task</button>
+    </div></section>
+    <div class="metrics" aria-label="Whole board totals" id="counts"></div>
+    <div class="sync"><span id="status" role="status" aria-live="polite" aria-atomic="true">Loading local board…</span><button type="button" id="refresh">Refresh</button></div>
+    <div id="workspace">
+      <section class="panel board" id="board" aria-labelledby="board-heading">
+        <div class="panel-head"><div><p class="kicker">QUEUE</p><h2 id="board-heading" tabindex="-1">Task list</h2></div>
+          <button id="next" type="button" hidden disabled>Claim next</button></div>
+        <div class="filters">
+          <label class="search">Find a task<input id="search" type="search" placeholder="Title, brief, assignee or file…" autocomplete="off"></label>
+          <label>Project<select id="project-filter"><option value="">All projects</option></select></label>
+          <label>Stage<select id="status-filter"><option value="">All stages</option></select></label>
+          <label>Group by<select id="group"><option value="project">Project</option><option value="stage">Stage</option></select></label>
+        </div>
+        <div class="list-meta"><span id="result-count" role="status"></span><button class="quiet" id="clear" hidden type="button">Clear filters</button></div>
+        <div id="tasks"><p class="hint">Waiting for board data.</p></div>
+      </section>
+      <section class="panel inspector" id="detail" aria-label="Task inspector"></section>
+    </div>
+    <details class="panel journal"><summary>Activity journal <span class="tag">LOCAL RECORD</span></summary>
+      <p class="hint">Manually recorded actions and summaries. Not terminal output or a live agent feed.</p><ol id="events"></ol>
+    </details>
+    <noscript>This local workboard requires JavaScript. The command-line workboard is also available.</noscript>
+  </main>
+  <footer class="wrap"><span>JARVIS HQ / WORKBOARD</span><span>No automatic execution</span></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-inner"><div class="panel-head"><div><p class="kicker">LOCAL WORKSPACE</p><h2 id="dialog-title"></h2></div>
+    <button type="button" id="dialog-close" aria-label="Close dialog">Close</button></div>
+    <div id="dialog-content"></div><p id="dialog-status" role="status" aria-live="polite" aria-atomic="true"></p></div>
+  </dialog>
+</body>
+</html>
