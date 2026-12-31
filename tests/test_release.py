@@ -103,16 +103,30 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn(".github/workflows/ignored-fixture.yml", selected)
 
     def test_partial_feature_and_invalid_version_fail_closed(self):
-        (self.repo / "hq_bundle.py").write_bytes(b"# example\n")
-        git(self.repo, "add", "hq_bundle.py")
+        templates = (".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
+                     ".github/PULL_REQUEST_TEMPLATE.md")
+        p = self.repo / templates[0]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"# fixture\n")
+        git(self.repo, "add", templates[0])
         git(self.repo, "commit", "-qm", "partial feature")
-        with self.assertRaisesRegex(release.ReleaseError, "docs/BUNDLES.md"):
+        with self.assertRaisesRegex(release.ReleaseError, "feature_request.md"):
             release.snapshot(self.repo)
-        (self.repo / "docs" / "BUNDLES.md").write_bytes(b"docs\n")
+        for name in templates[1:]:
+            (self.repo / name).write_bytes(b"docs\n")
         (self.repo / "VERSION").write_bytes(b"not-a-semantic-version\n")
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-qm", "invalid release version")
         with self.assertRaisesRegex(release.ReleaseError, "VERSION"):
+            release.snapshot(self.repo)
+
+    def test_doctor_and_bundle_are_required_public_sources(self):
+        snap = release.snapshot(self.repo)
+        self.assertIn("hq_doctor.py", snap.files)
+        self.assertIn("hq_bundle.py", snap.files)
+        git(self.repo, "rm", "-q", "hq_doctor.py", "hq_bundle.py")
+        git(self.repo, "commit", "-qm", "missing doctor and dependency")
+        with self.assertRaisesRegex(release.ReleaseError, "hq_bundle.py, hq_doctor.py"):
             release.snapshot(self.repo)
 
     def test_modified_appended_missing_and_foreign_input_never_executed(self):

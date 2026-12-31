@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import hashlib
 import http.client
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -19,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Release policy: exact names, never a directory walk, extension glob or Git archive of ".".
 REQUIRED = (
     "LICENSE", "VERSION", "CHANGELOG.md", "README.md", "CONTRIBUTING.md", "SECURITY.md",
-    "hq.py", "workboard.py", "tools/start-windows.cmd", "web/app.js", "web/index.html", "web/style.css",
-    "docs/ARCHITECTURE.md", "docs/DEMO.md", "docs/THIRD_PARTY.md", "docs/PACKAGING.md",
+    "hq.py", "workboard.py", "hq_doctor.py", "hq_bundle.py", "tools/start-windows.cmd", "web/app.js", "web/index.html", "web/style.css",
+    "docs/ARCHITECTURE.md", "docs/BUNDLES.md", "docs/DEMO.md", "docs/THIRD_PARTY.md", "docs/PACKAGING.md",
     "examples/museum-label/demo.py", "examples/museum-label/first-draft.txt",
     "examples/museum-label/object-card.json", "examples/museum-label/revision.txt",
 )
@@ -29,7 +30,7 @@ REQUIRED = (
 FEATURES = (
     (".github/ISSUE_TEMPLATE/bug_report.md", ".github/ISSUE_TEMPLATE/feature_request.md",
      ".github/PULL_REQUEST_TEMPLATE.md"),
-    ("hq_bundle.py", "docs/BUNDLES.md"), ("docs/TEAM_WORKFLOW.md",), ("docs/TROUBLESHOOTING.md",), ("docs/ROADMAP.md",),
+    ("docs/TEAM_WORKFLOW.md",), ("docs/TROUBLESHOOTING.md",), ("docs/ROADMAP.md",),
     ("examples/parallel-release/demo.py", "examples/parallel-release/fixture/mini_converter.py",
      "examples/parallel-release/fixture/test_mini_converter.py", "examples/parallel-release/fixture/USAGE.md",
      "examples/parallel-release/changes/mini_converter.py", "examples/parallel-release/changes/test_mini_converter.py",
@@ -143,6 +144,33 @@ def run_demo(root, relative):
     print(f"PASS: {relative}")
 
 
+def smoke_doctor(root, board_dir):
+    # Exercise the actual shipped doctor and its bundled dependencies, never a real board.
+    def command(entry, *args):
+        result = subprocess.run([sys.executable, "-E", "-s", "-B", str(root / entry),
+                                 "--data-dir", str(board_dir), *args], cwd=root,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        if result.returncode:
+            raise ReleaseError(f"Extracted {entry} failed: {result.stderr[-1200:]}")
+        return result.stdout
+
+    command("hq.py", "list")
+    before = {p.name: p.read_bytes() for p in board_dir.iterdir()}
+    report = json.loads(command("hq_doctor.py", "--format", "json"))
+    expected = {
+        "schema": "agent-hq.doctor/v1", "scope": "whole_board", "workflow_state": "empty",
+        "total_tasks": 0, "ready_count": 0, "queued_waiting_count": 0,
+        "counts": {status: 0 for status in ("queued", "claimed", "in_review", "done", "blocked", "cancelled")},
+        "open_tasks": [], "wait_cycles": [], "integrity_issues": [],
+    }
+    if not isinstance(report, dict) or any(report.get(key) != value for key, value in expected.items()):
+        raise ReleaseError("Extracted doctor did not report the expected empty-board state.")
+    after = {p.name: p.read_bytes() for p in board_dir.iterdir()}
+    if set(before) != {"board.sqlite3"} or after != before:
+        raise ReleaseError("Extracted doctor changed the test board or its sidecars.")
+    print("PASS: extracted doctor reported the empty local board without changing its file contents.")
+
+
 def smoke(snap, verified):
     # This executes trusted project code. It is separate from verification and never runs on arbitrary archives.
     with tempfile.TemporaryDirectory(prefix="agent-hq-zip-test-") as temp:
@@ -153,6 +181,7 @@ def smoke(snap, verified):
         if os.name == "nt":
             subprocess.run(["cmd.exe", "/d", "/c", r"tools\start-windows.cmd", "--check"],
                            cwd=root, check=True, timeout=20)
+        smoke_doctor(root, base / "doctor-board")
         run_demo(root, "examples/museum-label/demo.py")
         if "examples/parallel-release/demo.py" in snap.files:
             run_demo(root, "examples/parallel-release/demo.py")
