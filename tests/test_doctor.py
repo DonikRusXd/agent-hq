@@ -24,7 +24,7 @@ class DoctorTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.data = self.root / "private-board"
         self.path = self.data / "board.sqlite3"
         override = patch.object(board, "DB", self.path)
@@ -128,6 +128,61 @@ class DoctorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doctor.diagnose(fresh)
 
+    def test_named_but_legacy_or_wrong_schema_fails_closed_without_path(self):
+        cases = [
+            # Old board missing the delegated task field.
+            ("CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT,project TEXT,role TEXT,"
+             "description TEXT,status TEXT,assignee TEXT,files TEXT,depends_on TEXT,created TEXT,"
+             "updated TEXT,result TEXT,notes TEXT)",
+             "CREATE TABLE contexts(project TEXT PRIMARY KEY,summary TEXT,updated TEXT)",
+             "CREATE TABLE events(n INTEGER PRIMARY KEY,time TEXT,task_id TEXT,action TEXT,actor TEXT,detail TEXT)"),
+            # Same table names, but malformed events/contexts that a tasks-only
+            # SELECT would otherwise silently accept.
+            ("CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT,project TEXT,role TEXT,"
+             "description TEXT,status TEXT,assignee TEXT,files TEXT,depends_on TEXT,created TEXT,"
+             "updated TEXT,result TEXT,notes TEXT,parent_id TEXT)",
+             "CREATE TABLE contexts(project TEXT, private_sensitive_field TEXT)",
+             "CREATE TABLE events(n INTEGER PRIMARY KEY, private_sensitive_field TEXT)"),
+            ("CREATE TABLE private_task_store(id TEXT PRIMARY KEY)",
+             "CREATE VIEW tasks AS SELECT id FROM private_task_store",
+             "CREATE TABLE contexts(project TEXT PRIMARY KEY,summary TEXT,updated TEXT)",
+             "CREATE TABLE events(n INTEGER PRIMARY KEY,time TEXT,task_id TEXT,action TEXT,actor TEXT,detail TEXT)"),
+        ]
+        for i, statements in enumerate(cases):
+            folder = self.root / f"private-secret-path-{i}"
+            folder.mkdir()
+            db = folder / "board.sqlite3"
+            with closing(sqlite3.connect(db)) as c, c:
+                for statement in statements:
+                    c.execute(statement)
+            before = db.read_bytes()
+            cmd = [sys.executable, "-B", str(ROOT / "hq_doctor.py"), "--data-dir", str(folder),
+                   "--project", "private requested project", "--format", "json"]
+            result = subprocess.run(cmd, capture_output=True, timeout=15)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(result.stdout)
+            for private in (str(folder).encode(), b"private_secret", b"private_sensitive_field",
+                            b"private requested project", b"Traceback", b"private_task_store"):
+                self.assertNotIn(private, result.stderr)
+            self.assertIn(b"schema mismatch", result.stderr)
+            self.assertEqual(db.read_bytes(), before)
+            self.assertEqual({x.name for x in folder.iterdir()}, {"board.sqlite3"})
+
+    def test_symlink_alias_explicitly_refused_no_private_paths_in_error(self):
+        self.create("A")
+        link = self.root / "private-alias"
+        try:
+            link.symlink_to(self.data, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Creating a directory symlink is unavailable")
+        result = subprocess.run([sys.executable, "-B", str(ROOT / "hq_doctor.py"),
+                                 "--data-dir", str(link), "--format", "json"],
+                                capture_output=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(result.stdout)
+        self.assertIn(b"symlinks or junctions", result.stderr)
+        self.assertNotIn(str(link).encode(), result.stderr)
+
     def test_status_modes_are_snapshot_not_process_detection(self):
         a = self.create("A")
         self.assertEqual(doctor.diagnose(self.data)["workflow_state"], "work_available")
@@ -227,6 +282,42 @@ class DoctorTests(unittest.TestCase):
         self.assertNotEqual(self.cli().returncode, 0)
         self.assertEqual(before, self.file_snapshot())
 
+    def test_switch_to_wal_during_connect_refused_before_sqlite_reads(self):
+        a = self.create("A")
+        original = sqlite3.connect
+        snapshots = []
+        statements = []
+        def switch_then_open(*args, **kwargs):
+            #Simulate a journal mode change by an unrelated administrator ONLY
+            #between the doctor's initial preflight and its read connection.
+            with closing(original(self.path)) as writer, writer:
+                writer.execute("PRAGMA journal_mode=WAL")
+                writer.execute("UPDATE tasks SET status='claimed' WHERE id=?", (a,))
+                writer.commit()
+            snapshots.append(self.file_snapshot())
+            reader = original(*args, **kwargs)
+            reader.set_trace_callback(statements.append)
+            return reader
+        with patch.object(doctor.sqlite3, "connect", side_effect=switch_then_open):
+            with self.assertRaisesRegex(ValueError, "WAL"):
+                doctor.diagnose(self.data)
+        self.assertEqual(statements, [])
+        self.assertEqual(snapshots, [self.file_snapshot()])
+        self.assertEqual(set(snapshots[0]), {"board.sqlite3"})
+
+    def test_existing_wal_refusal_precedes_connect_even_if_writer_is_live(self):
+        a = self.create("A")
+        with closing(sqlite3.connect(self.path)) as writer, writer:
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.execute("UPDATE tasks SET status='claimed' WHERE id=?", (a,))
+            writer.commit()
+            before = self.file_snapshot()
+            with patch.object(doctor.sqlite3, "connect") as conn:
+                with self.assertRaisesRegex(ValueError, "WAL"):
+                    doctor.diagnose(self.data)
+                conn.assert_not_called()
+            self.assertEqual(before, self.file_snapshot())
+
     def test_consistent_snapshot_while_rollback_writer_commits(self):
         a = self.create("A")
         b = self.create("B", deps=[a])
@@ -289,6 +380,36 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(report["ready_count"], 525)
         self.assertEqual(len(board.listing()["tasks"]), 500)
         self.assertEqual(len(report["open_tasks"]), 525)
+
+
+    def test_dense_valid_scope_waits_on_525_cards_returns_all_relationships(self):
+        board.status()
+        ids = [str(uuid.uuid4()) for _ in range(525)]
+        # 75 disjoint active scopes are valid simultaneously; each of 450
+        # queued tasks requests their common ancestor. E=33,750 real blockers,
+        # so any exhaustive diagnostic necessarily performs/reports O(E).
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.executemany("INSERT INTO tasks(id,title,project,role,description,status,files,"
+                             "depends_on,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                [(key, "private title", "workspace", "executor", "private text",
+                  "claimed" if i < 75 else "queued",
+                  json.dumps([f"private-path/sub{i}"] if i < 75 else ["private-path"]),
+                  "[]", "2026-01-01", "2026-01-01") for i, key in enumerate(ids)])
+        report = doctor.diagnose(self.data)
+        self.assertEqual(report["total_tasks"], 525)
+        self.assertEqual(report["ready_count"], 0)
+        self.assertEqual(report["queued_waiting_count"], 450)
+        self.assertEqual(report["wait_cycles"], [])
+        self.assertEqual(sum(len(t["reasons"]) for t in report["open_tasks"]), 75+450*75)
+        self.assertNotIn("private-path", doctor.render(report, "json"))
+
+    def test_deep_cycle_detection_is_iterative_and_deterministic(self):
+        ids = [f"{i:08d}" for i in range(2500)]
+        chain = {key: {ids[i+1]} if i+1 < len(ids) else set()
+                 for i, key in enumerate(ids)}
+        self.assertEqual(doctor.cycle_components(chain), [])
+        chain[ids[-1]].add(ids[0])
+        self.assertEqual(doctor.cycle_components(chain), [sorted(ids)])
 
 
 if __name__ == "__main__":

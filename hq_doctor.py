@@ -52,6 +52,20 @@ def load_rows(conn, project):
         or not re.match(r"CREATE\s+TABLE\s", row["sql"], re.I) for row in schema
     ):
         raise DoctorError("Not a supported Agent HQ board (schema mismatch).")
+    # An unrelated/legacy schema with similarly named tables is not enough.
+    # Inspect schema metadata only; no project summaries or event details are read.
+    required = {
+        "tasks": ("id", {"id", "title", "project", "role", "description", "status", "assignee",
+                          "files", "depends_on", "created", "updated", "result", "notes", "parent_id"}),
+        "contexts": ("project", {"project", "summary", "updated"}),
+        "events": ("n", {"n", "time", "task_id", "action", "actor", "detail"}),
+    }
+    for table, (primary, columns) in required.items():
+        # 'table' is a fixed internal allowlist, not an input or DB value.
+        info = conn.execute(f"PRAGMA table_info({table})").fetchall()
+        if (not columns <= {r["name"] for r in info}
+                or [r["name"] for r in info if r["pk"]] != [primary]):
+            raise DoctorError("Not a supported Agent HQ board (schema mismatch).")
     where = "" if project is None else " WHERE project=?"
     args = [] if project is None else [project]
     rows = conn.execute(
@@ -66,6 +80,8 @@ def load_rows(conn, project):
     for row in rows:
         item = dict(row)
         key = checked_id(item["id"])
+        if key in tasks:
+            raise DoctorError("Duplicate task identity; no diagnosis produced.")
         if (item["status"] not in workboard.STATUSES or item["role"] not in workboard.ROLES
                 or not isinstance(item["project"], str) or not item["project"]
                 or len(item["project"]) > 120):
@@ -249,6 +265,11 @@ def diagnose(data_dir, project=None):
         raise DoctorError("Choose one nonempty project name of up to 120 characters.")
     path = hq_bundle.db_path(data_dir)
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
+        # Recheck the rollback-mode header after opening and before any page
+        # reads: a switch/replace between the first check and connect must not
+        # start a WAL read. This is not an OS lock against external mode changes
+        # after preflight; do not switch journal modes while diagnosing.
+        hq_bundle.db_path(data_dir)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA query_only=ON")
         conn.execute("PRAGMA trusted_schema=OFF")
@@ -295,7 +316,7 @@ def main(argv=None):
         return 0
     except (DoctorError, hq_bundle.BundleError) as exc:
         print("Error:", exc, file=sys.stderr)
-    except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, RecursionError):
+    except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, RuntimeError, OverflowError):
         print("Error: unavailable, locked or malformed board; no diagnosis produced.", file=sys.stderr)
     return 1
 
