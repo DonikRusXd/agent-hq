@@ -87,6 +87,7 @@ import path from 'node:path';
 const [ws,base]=process.argv.slice(2);
 const socket=new WebSocket(ws); await new Promise((ok,no)=>{socket.onopen=ok;socket.onerror=no;});
 let serial=0,sid; const pending=new Map(), errors=[], requests=[];
+socket.onclose=()=>{for(const [,p] of pending)p[1](Error('Chrome DevTools connection closed'));pending.clear();};
 socket.onmessage=e=>{
   const m=JSON.parse(e.data);
   if(m.id){ const p=pending.get(m.id); if(!p)return; pending.delete(m.id); m.error?p[1](Error(m.error.message)):p[0](m.result); }
@@ -102,11 +103,19 @@ async function js(code){
 }
 const nap=n=>new Promise(ok=>setTimeout(ok,n));
 async function wait(code,why=''){
-  const end=Date.now()+7000; do{if(await js(code))return;await nap(35);}while(Date.now()<end);
+  const end=Date.now()+7000; do{
+    try{if(await js(code))return;}catch(err){if(!/Execution context was destroyed|Cannot find context|Cannot find default execution context|Inspected target navigated/.test(String(err)))throw err;}
+    await nap(35);
+  }while(Date.now()<end);
   throw Error('Timed out: '+(why || code)+'; status='+await js("document.querySelector('#status')?.textContent+' / '+document.querySelector('#dialog-status')?.textContent"));
 }
 const qs=s=>'document.querySelector('+JSON.stringify(s)+')';
 const click=s=>js(qs(s)+'.click()');
+async function reloadReady(){
+  await js('window.__hqReloadMarker=true');
+  await cmd('Page.reload');
+  await wait('!window.__hqReloadMarker && '+qs('#status')+'?.textContent.includes("refreshed") && !'+qs('#refresh')+'?.disabled');
+}
 const dialogText=t=>wait(qs('#dialog-title')+'.textContent==='+JSON.stringify(t)+' && '+qs('#dialog')+'.open');
 const snap=async name=>{
   if(!process.env.JARVIS_UI_SCREENSHOTS)return;
@@ -128,7 +137,15 @@ const noOverflow=()=>js('document.documentElement.scrollWidth<=innerWidth');
 async function task(title,description,dependency=''){
   await click('#new-button');await dialogText('New task');await fill('title',title);await fill('description',description);
   await fill('project','Studio');await fill('files',dependency?'web/layout':'web/tokens.css');
-  if(dependency)await fill('depends_on',dependency);
+  if(dependency){
+    await fill('dep_choice',dependency);await click('.dependency-picker button');
+    assert.equal(await js(qs('dialog [name=depends_on]')+'.value'),dependency);
+    assert.equal(await js('document.querySelectorAll(".dependency-item").length'),1);
+    assert.equal(await js(qs('.advanced-deps')+'.open'),false);
+    assert.equal(await js(qs('.dependency-picker button')+'.disabled'),true);
+    assert.equal(await js('(()=>{let a='+qs('dialog button[type=submit]')+'.getBoundingClientRect(),d='+qs('#dialog')+'.getBoundingClientRect();return a.bottom<=d.bottom&&a.top>=d.top})()'),true);
+    await snap('01b-create-with-dependency');
+  }
   await save(); return await js(qs('#detail .sub-id')+'.textContent');
 }
 async function openCard(id){await click('[data-task="'+id+'"]');await wait(qs('#task-title')+'===document.activeElement');}
@@ -137,14 +154,24 @@ async function flow(){
   sid=(await cmd('Target.attachToTarget',{targetId,flatten:true},false)).sessionId;
   await cmd('Runtime.enable');await cmd('Page.enable');await cmd('Network.enable');
   await view(1280,840);await cmd('Page.navigate',{url:base});await wait(qs('#status')+'?.textContent.includes("refreshed")');
-  assert.match(await js(qs('#tasks')+'.innerText'),/queue is empty/);await snap('01-desktop-empty');
+  assert.match(await js(qs('#tasks')+'.innerText'),/queue is empty/);
+  assert.match(await js(qs('#tasks')+'.innerText'),/Nothing is sent or started/);
+  await js(qs('#board-heading')+'.focus()');await key('n','KeyN',78);await dialogText('New task');
+  await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
+  await snap('01-desktop-empty');
   await click('#new-project');await fill('name','Studio');await fill('summary','Synthetic project for local testing.');await save();
   const a=await task('Prepare tokens <img>','Set the typography scale and audit dark surfaces.');
   const b=await task('Inspect mobile layout','Validate focus order and check real narrow widths.',a);
   assert.match(await js(qs('#detail')+'.innerText'),/Depends on/);
   assert.equal(await js('document.querySelectorAll("#tasks img,#detail img").length'),0);
   const modern=await js('!'+qs('#next')+'.hidden');
-  if(modern)assert.match(await js(qs('#detail')+'.innerText'),/Dependency: Prepare tokens/);
+  if(modern){
+    assert.match(await js(qs('#detail')+'.innerText'),/Dependency: Prepare tokens/);
+    assert.equal(await js('[...document.querySelectorAll("#detail .actions button")].find(b=>b.textContent==="Claim task").disabled'),true);
+    assert.equal(await js(qs('#detail .action-panel')+'.classList.contains("waiting")'),true);
+    await click('#detail .issues button');assert.equal(await js(qs('#task-title')+'.textContent'),'Prepare tokens <img>');
+    await openCard(b);
+  }
   await click('#detail .relation');assert.equal(await js(qs('#task-title')+'.textContent'),'Prepare tokens <img>');
   await op('Claim task');await dialogText('Claim task');await fill('agent','design-operator');
   await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
@@ -161,11 +188,58 @@ async function flow(){
   await fill('actor','release-reviewer');await fill('text','Confirmed separately.');await save();
   assert.equal(await js(qs('#detail .task-phase')+'.textContent'),'Done');
   await openCard(b);if(modern)assert.match(await js(qs('#detail')+'.innerText'),/Ready to claim at last refresh/);
-  await js('document.activeElement.blur()');await js('window.scrollTo(0,0)');await snap('02-desktop-board');
+  await js('document.activeElement.blur()');await js('window.scrollTo(0,0)');
+  // Three-column desktop; actual tablet and mobile breakpoints remain scrollable.
+  assert.notEqual(await js('getComputedStyle('+qs('.rail')+').display'),'none');
+  await snap('02-desktop-board');
+  for(const width of [320,375,760,761,900,1024,1280,1440]){
+    await view(width,840);assert.equal(await noOverflow(),true,'overflow at '+width);
+  }
+  await view(900,840);await snap('02b-tablet-board');
+  await view(1280,840);
+  // Search shortcuts, stable focus, and view preferences: never store search/project/task data.
+  await js(qs('#board-heading')+'.focus()');await key('/','Slash',191);
+  assert.equal(await js('document.activeElement.id'),'search');
+  await key('n','KeyN',78);await key('r','KeyR',82);assert.equal(await js(qs('#dialog')+'.open'),false);
+  await js(qs('#search')+'.value="mobile";'+qs('#search')+'.dispatchEvent(new Event("input"))');
+  assert.equal(await js('document.querySelectorAll(".card").length'),1);
+  await key('ArrowDown','ArrowDown',40);
+  assert.equal(await js('document.activeElement.dataset.task'),b);
+  await key('Enter','Enter',13);await wait(qs('#task-title')+'===document.activeElement');
+  await js(qs('#project-filter')+'.value="Studio";'+qs('#project-filter')+'.dispatchEvent(new Event("change"))');
+  await js(qs('#status-filter')+'.value="queued";'+qs('#status-filter')+'.dispatchEvent(new Event("change"))');
+  await js(qs('#view-settings')+'.open=true;'+qs('#role-filter')+'.value="executor";'+qs('#role-filter')+'.dispatchEvent(new Event("change"))');
+  await js(qs('#ready-filter')+'.value="ready";'+qs('#ready-filter')+'.dispatchEvent(new Event("change"))');
+  assert.equal(await js('document.querySelectorAll(".card").length'),1);
+  await js(qs('#group')+'.value="stage";'+qs('#group')+'.dispatchEvent(new Event("change"));'+qs('#sort')+'.value="oldest";'+qs('#sort')+'.dispatchEvent(new Event("change"));'+qs('#density')+'.value="compact";'+qs('#density')+'.dispatchEvent(new Event("change"))');
+  const stored=await js('JSON.parse(localStorage.getItem("agent-hq-view-v3"))');
+  assert.deepEqual(stored,{stage:'queued',ready:'ready',role:'executor',group:'stage',sort:'oldest',density:'compact',shortcuts:'on'});
+  assert.equal(await js('localStorage.getItem("agent-hq-view-v3").includes("Studio") || localStorage.getItem("agent-hq-view-v3").includes("mobile")'),false);
+  await reloadReady();
+  assert.equal(await js(qs('#density')+'.value'),'compact');assert.equal(await js(qs('#group')+'.value'),'stage');
+  assert.equal(await js(qs('#ready-filter')+'.value'),'ready');assert.equal(await js(qs('#status-filter')+'.value'),'queued');
+  assert.equal(await js(qs('#role-filter')+'.value'),'executor');
+  assert.equal(await js(qs('#project-filter')+'.value+ '+qs('#search')+'.value'),'');
+  await js('localStorage.setItem("agent-hq-view-v3",JSON.stringify({stage:"unknown",role:"Alice secret",project:"Studio",search:"private brief",density:"compact"}))');
+  await reloadReady();
+  assert.deepEqual(await js('JSON.parse(localStorage.getItem("agent-hq-view-v3"))'),{stage:'',ready:'',role:'',group:'project',sort:'newest',density:'compact',shortcuts:'on'});
+  await js(qs('#view-settings')+'.open=true');await click('#reset-view');
+  assert.equal(await js(qs('#group')+'.value'),'project');assert.equal(await js(qs('#density')+'.value'),'comfortable');
+  await openCard(b);
+  await js(qs('#shortcut-mode')+'.value="off";'+qs('#shortcut-mode')+'.dispatchEvent(new Event("change"));'+qs('#board-heading')+'.focus()');
+  await key('n','KeyN',78);assert.equal(await js(qs('#dialog')+'.open'),false);
+  assert.equal(await js(qs('#new-button')+'.getAttribute("aria-keyshortcuts")'),null);
+  await js(qs('#shortcut-mode')+'.value="on";'+qs('#shortcut-mode')+'.dispatchEvent(new Event("change"));'+qs('#board-heading')+'.focus()');await key('?','Slash',191);await dialogText('Keyboard shortcuts');await key('Escape','Escape',27);await wait('!'+qs('#dialog')+'.open');
+  await openCard(b);
   await view(375,812);await js('window.scrollTo(0,0)');assert.equal(await noOverflow(),true);
   await click('#detail .back');await wait('document.activeElement.dataset.task==='+JSON.stringify(b));
-  await js('window.scrollTo(0,0)');await snap('03-mobile-board');
-  await js(qs('#search')+'.focus()');await key('Tab','Tab',9);assert.equal(await js('document.activeElement.id'),'project-filter');
+  await js('window.scrollTo(0,0)');
+  assert.equal(await js(qs('#filter-toggle')+'.getAttribute("aria-expanded")'),'false');
+  assert.ok(await js(qs('.card')+'.getBoundingClientRect().top < 560'),'first mobile card below 560px');
+  await snap('03-mobile-board');
+  await js(qs('#search')+'.focus()');await key('Tab','Tab',9);assert.equal(await js('document.activeElement.id'),'filter-toggle');
+  await key('Enter','Enter',13);assert.equal(await js(qs('#filter-toggle')+'.getAttribute("aria-expanded")'),'true');
+  await key('Tab','Tab',9);assert.equal(await js('document.activeElement.id'),'project-filter');
   await js(qs('#search')+'.value="no-such-input";'+qs('#search')+'.dispatchEvent(new Event("input"));');
   assert.match(await js(qs('#tasks')+'.innerText'),/No matching tasks/);
   await click('#clear');assert.equal(await js('document.activeElement.id'),'search');
@@ -177,11 +251,13 @@ async function flow(){
   await snap('04-mobile-inspector');
   // Observe the app's clipboard contract without modifying the user's OS clipboard.
   await js('window.__copied="";Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async v=>{window.__copied=v;}}})');
+  await click('#detail .id-line button');await wait('window.__copied!==""');assert.equal(await js('window.__copied'),b);await js('window.__copied=""');
   await op('Preview handoff');await wait(qs('#handoff-output')+'!==null && !'+qs('#refresh')+'.disabled');
   assert.equal(await js('window.__copied'),'');
   assert.equal(await js('JSON.parse('+qs('#handoff-output')+'.value).task.id'),b);
   assert.equal(await js('Object.hasOwn(JSON.parse('+qs('#handoff-output')+'.value),"csrf")'),false);
-  assert.equal(await noOverflow(),true);await snap('05-mobile-handoff');
+  assert.equal(await noOverflow(),true);assert.equal(await js(qs('#handoff-output')+'.wrap'),'soft');
+  assert.ok(await js(qs('#handoff-output')+'.scrollWidth<='+qs('#handoff-output')+'.clientWidth+2'));await snap('05-mobile-handoff');
   await click('dialog .primary');assert.equal(await js('JSON.parse(window.__copied).task.id'),b);
   await js('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("unavailable")}}})');
   await click('dialog .primary');await wait(qs('#dialog-status')+'.textContent.includes("Text selected")');
@@ -200,5 +276,5 @@ async function flow(){
   assert.deepEqual(errors,[]);assert.deepEqual(requests.filter(u=>u.startsWith('http')&&!u.startsWith(base)),[]);
   console.log('Passed local UI workflow; readiness API: '+modern+'; remote requests: 0.');
 }
-try{await flow();}finally{try{await cmd('Browser.close',{},false);}catch{}socket.close();}
+try{await flow();}finally{try{await Promise.race([cmd('Browser.close',{},false),nap(1200)]);}catch{}socket.close();}
 """

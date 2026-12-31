@@ -3,38 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jarvis HQ · Team workboard</title>
+  <title>Agent HQ · Team workboard</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
   <a href="#board-heading" class="skip">Skip to task list</a>
-  <header class="mast"><div class="wrap mast-inner">
-    <span class="brand"><span class="monogram" aria-hidden="true">H<span>Q</span></span> Jarvis HQ</span>
-    <span class="local">Local workspace</span>
-  </div></header>
-  <main class="wrap">
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <span class="brand"><span class="monogram" aria-hidden="true">H<span>Q</span></span> Agent HQ</span>
+      <span class="local">Local workspace</span>
+      <div class="mast-actions">
+        <button type="button" id="shortcuts" class="quiet" aria-label="Keyboard shortcuts">Shortcuts <kbd>?</kbd></button>
+        <button type="button" id="refresh" aria-keyshortcuts="R"><span aria-hidden="true">↻</span> Refresh</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap shell">
     <section class="hero" aria-labelledby="page-heading"><div>
-      <p class="kicker">OPERATIONS DESK</p>
+      <p class="kicker">MANUAL COORDINATION</p>
       <h1 id="page-heading">Team workboard</h1>
-      <p>Coordinate work by hand. Tasks, file scopes and reviews stay on this device.</p>
+      <p>Plan tasks, reserve file scopes and review results. Nothing runs automatically.</p>
     </div><div class="hero-actions">
-      <button type="button" id="new-project" disabled>Manage project</button>
-      <button type="button" class="primary" id="new-button" disabled>+ New task</button>
+      <button type="button" id="new-project" disabled>Manage projects</button>
+      <button type="button" class="primary" id="new-button" aria-keyshortcuts="N" disabled>+ New task <kbd>N</kbd></button>
     </div></section>
     <div class="metrics" aria-label="Whole board totals" id="counts"></div>
-    <div class="sync"><span id="status" role="status" aria-live="polite" aria-atomic="true">Loading local board…</span><button type="button" id="refresh">Refresh</button></div>
-    <div id="workspace">
+    <p class="mobile-summary" id="mobile-summary" aria-label="Board totals"></p>
+    <div class="sync" id="sync">
+      <span id="status" role="status" aria-live="polite" aria-atomic="true">Loading local board…</span>
+      <span id="snapshot" class="snapshot" hidden></span>
+    </div>
+    <div id="workspace" data-open="false" data-density="comfortable">
+      <aside class="rail" aria-label="Task navigation">
+        <div class="rail-section"><h2>Projects</h2><p class="hint">Tasks in loaded list</p><nav id="project-nav" aria-label="Project filters"></nav></div>
+        <div class="rail-section"><h2>Stages</h2><p class="hint">Tasks in loaded list</p><nav id="stage-nav" aria-label="Stage filters"></nav></div>
+        <div class="rail-section rail-help"><p class="kicker">WORKFLOW</p><ol><li>Create a task</li><li>Claim a file scope</li><li>Submit a result</li><li>Review independently</li></ol><p class="hint">Roles are manual labels, not authenticated identities.</p></div>
+      </aside>
       <section class="panel board" id="board" aria-labelledby="board-heading">
-        <div class="panel-head"><div><p class="kicker">QUEUE</p><h2 id="board-heading" tabindex="-1">Task list</h2></div>
-          <button id="next" type="button" hidden disabled>Claim next</button></div>
+        <div class="panel-head"><div><p class="kicker">TASK QUEUE</p><h2 id="board-heading" tabindex="-1">Task list</h2></div>
+          <button id="next" class="primary-soft" type="button" hidden disabled>Claim next</button></div>
         <div class="filters">
-          <label class="search">Find a task<input id="search" type="search" placeholder="Title, brief, assignee or file…" autocomplete="off"></label>
+          <label class="search">Find a task <span class="field-key"><kbd>/</kbd></span><input id="search" type="search" placeholder="Title, brief, assignee or file…" autocomplete="off" aria-keyshortcuts="/" /></label>
+          <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-extra">Filters <span id="filter-count"></span></button>
+          <div id="filter-extra" class="filter-extra">
           <label>Project<select id="project-filter"><option value="">All projects</option></select></label>
           <label>Stage<select id="status-filter"><option value="">All stages</option></select></label>
-          <label>Group by<select id="group"><option value="project">Project</option><option value="stage">Stage</option></select></label>
+          <label>Readiness<select id="ready-filter"><option value="">Any</option><option value="ready">Ready</option><option value="waiting">Waiting</option></select></label>
+        <details class="view-settings" id="view-settings"><summary>View &amp; more filters <span id="view-meta" class="view-meta"></span></summary>
+          <div class="more-filters">
+            <label>Role<select id="role-filter"><option value="">All roles</option></select></label>
+            <label>Group by<select id="group"><option value="project">Project</option><option value="stage">Stage</option><option value="none">No groups</option></select></label>
+            <label>Sort<select id="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option><option value="ready">Ready first</option></select></label>
+            <label>Density<select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+            <label>Letter shortcuts<select id="shortcut-mode"><option value="on">Enabled</option><option value="off">Disabled</option></select></label>
+          </div>
+          <button class="quiet" id="reset-view" type="button">Reset view preferences</button>
+          <p class="hint">Only stage, readiness, role, grouping, sort, density and shortcut preferences are saved in this browser. Project, search and task data are not saved.</p>
+        </details>
+          </div>
         </div>
-        <div class="list-meta"><span id="result-count" role="status"></span><button class="quiet" id="clear" hidden type="button">Clear filters</button></div>
+        <div class="list-meta"><span id="result-count" role="status" aria-atomic="true"></span><button class="quiet" id="clear" hidden type="button">Clear filters</button></div>
         <div id="tasks"><p class="hint">Waiting for board data.</p></div>
       </section>
       <section class="panel inspector" id="detail" aria-label="Task inspector"></section>
@@ -44,7 +73,7 @@
     </details>
     <noscript>This local workboard requires JavaScript. The command-line workboard is also available.</noscript>
   </main>
-  <footer class="wrap"><span>JARVIS HQ / WORKBOARD</span><span>No automatic execution</span></footer>
+  <footer class="wrap"><span>AGENT HQ / WORKBOARD</span><span>No automatic execution · no model calls</span></footer>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-inner"><div class="panel-head"><div><p class="kicker">LOCAL WORKSPACE</p><h2 id="dialog-title"></h2></div>
     <button type="button" id="dialog-close" aria-label="Close dialog">Close</button></div>

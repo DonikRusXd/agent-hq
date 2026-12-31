@@ -5,7 +5,48 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const phases = ['queued', 'claimed', 'in_review', 'blocked', 'done', 'cancelled'];
 const names = {queued:'Queued', claimed:'Claimed', in_review:'In review', blocked:'Blocked', done:'Done', cancelled:'Cancelled'};
-const model = {state:null, byId:new Map(), selected:'', busy:false, stale:false};
+const model = {state:null, byId:new Map(), searchIndex:new Map(), railState:null, selected:'', busy:false, stale:false};
+const PREF_KEY='agent-hq-view-v3';
+const prefSchema={
+  stage:['','queued','claimed','in_review','blocked','done','cancelled'],
+  ready:['','ready','waiting'],
+  role:['','leader','executor','reviewer','critic'],
+  group:['project','stage','none'],
+  sort:['newest','oldest','title','ready'],
+  density:['comfortable','compact'],
+  shortcuts:['on','off']
+};
+const prefControls={
+  stage:'#status-filter',ready:'#ready-filter',role:'#role-filter',
+  group:'#group',sort:'#sort',density:'#density',shortcuts:'#shortcut-mode'
+};
+// Only closed-enum UI preferences may survive a reload. Never persist or stringify
+// the task snapshot, search text, project names, labels, task IDs, or CSRF token.
+function readPrefs() {
+  let raw={}; try {raw=JSON.parse(localStorage.getItem(PREF_KEY)||'{}') || {};} catch {}
+  const safe=Object.fromEntries(Object.entries(prefSchema).map(([key,values])=>
+    [key,values.includes(raw[key]) ? raw[key] : values[0]]));
+  try {localStorage.setItem(PREF_KEY,JSON.stringify(safe));} catch {}
+  return safe;
+}
+function savePrefs() {
+  const safe={};
+  for(const [key,values] of Object.entries(prefSchema)) {
+    const value=$(prefControls[key]).value;
+    safe[key]=values.includes(value) ? value : values[0];
+  }
+  try {localStorage.setItem(PREF_KEY,JSON.stringify(safe));} catch {}
+}
+function applyDensity() {
+  $('#workspace').dataset.density=$('#density').value;
+  const enabled=$('#shortcut-mode').value==='on';
+  document.body.dataset.shortcuts=enabled?'on':'off';
+  for(const [selector,key] of [['#new-button','N'],['#refresh','R'],['#search','/']]){
+    if(enabled)$(selector).setAttribute('aria-keyshortcuts',key);
+    else $(selector).removeAttribute('aria-keyshortcuts');
+  }
+}
+
 const dialog = $('#dialog');
 const normalize = s => String(s ?? '').toLocaleLowerCase();
 const lines = s => String(s).split(/\r?\n/).map(v => v.trim()).filter(Boolean);
@@ -44,23 +85,33 @@ function surfacesBusy() {
   $('#refresh').disabled = model.busy;
   for (const id of ['#new-project','#new-button','#next']) $(id).disabled = unavailable;
   for (const b of document.querySelectorAll('[data-write]')) b.disabled = unavailable || b.dataset.locked === 'true';
-  for (const b of dialog.querySelectorAll('button')) b.disabled = model.busy;
+  for (const b of dialog.querySelectorAll('button')) b.disabled = model.busy || b.dataset.locked === 'true';
   $('#workspace').setAttribute('aria-busy', String(model.busy));
+  $('#sync').dataset.stale=String(model.stale);
 }
 async function snapshot() {
   const data = await api('/api/state');
   model.state = data;
   model.byId = new Map(data.tasks.map(task => [task.id, task]));
+  // Search index is recreated on each snapshot, held in memory only, and never
+  // persisted. Avoid rebuilding long task text for every typed character.
+  model.searchIndex=new Map(data.tasks.map(t=>[t.id,normalize([t.title,t.description,t.id,t.project,t.role,t.assignee,stage(t.status),...t.files].join('\n'))]));
   model.stale = false;
   if (!model.byId.has(model.selected)) { model.selected = ''; $('#workspace').dataset.open = 'false'; }
-  const oldProject = $('#project-filter').value;
-  options($('#project-filter'), [['','All projects'], ...data.projects.map(x => [x,x])], oldProject);
+  const oldProject=$('#project-filter').value, oldRole=$('#role-filter').value || initialPrefs.role;
+  options($('#project-filter'), [['','All projects'], ...data.projects.map(x => [x,x])],oldProject);
+  options($('#role-filter'), [['','All roles'],...data.roles.map(x=>[x.id,x.id])],oldRole);
+  initialPrefs.role='';
+  $('#snapshot').hidden=false;
+  $('#snapshot').textContent='Snapshot: '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   // Older API snapshots lack readiness: do not advertise a claim-next route they don't have.
   $('#next').hidden = !data.tasks.some(t => typeof t.readiness?.ready === 'boolean');
   const n = data.status;
-  $('#counts').replaceChildren(...[['All tasks',n.total],['Claimed',n.tasks.claimed],['In review',n.tasks.in_review],['Done',n.tasks.done]].map(([name,count]) => {
-    const node = el('div', null, 'metric'); node.append(el('small',name),el('strong',count)); return node;
+  const ready=data.tasks.length && !data.tasks.some(t=>typeof t.readiness?.ready==='boolean')?'—':data.tasks.filter(t=>t.status==='queued'&&t.readiness?.ready).length;
+  $('#counts').replaceChildren(...[['All tasks',n.total],['Ready (loaded)',ready],['In review',n.tasks.in_review],['Done',n.tasks.done]].map(([name,count],i) => {
+    const node=el('div',null,'metric'+(i===1?' metric-ready':'')); node.append(el('small',name),el('strong',count)); return node;
   }));
+  $('#mobile-summary').textContent=n.total+' tasks · '+ready+' ready (loaded) · '+n.tasks.in_review+' review · '+n.tasks.done+' done';
   showTasks(); showDetail(); const journal = $('#events'); journal.replaceChildren();
   for (const e of data.events) {
     const li=el('li'); const date = el('time', new Date(e.time).toLocaleString()); date.dateTime=e.time;
@@ -80,52 +131,103 @@ async function refresh() {
     }
   } finally { model.busy = false; surfacesBusy(); }
 }
+function activeFilters() {
+  return Boolean($('#search').value.trim() ||
+    ['#project-filter','#status-filter','#ready-filter','#role-filter'].some(id=>$(id).value));
+}
 function visibleTasks() {
-  const {tasks} = model.state; const p = $('#project-filter').value, s = $('#status-filter').value;
-  const terms = normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
-  return tasks.filter(t => (!p || t.project === p) && (!s || t.status === s) &&
-    (!terms.length || (() => {
-      const hay = normalize([t.title,t.description,t.id,t.project,t.role,t.assignee,stage(t.status),...t.files].join('\n'));
-      return terms.every(term => hay.includes(term));
-    })()));
+  if(!model.state)return [];
+  const {tasks}=model.state;
+  const p=$('#project-filter').value, s=$('#status-filter').value,
+    role=$('#role-filter').value, ready=$('#ready-filter').value;
+  const terms=normalize($('#search').value).trim().split(/\s+/).filter(Boolean);
+  const visible=tasks.filter(t=> (!p||t.project===p) && (!s||t.status===s) && (!role||t.role===role) &&
+    (!ready || (t.status==='queued' && typeof t.readiness?.ready==='boolean' && (ready==='ready' ? t.readiness.ready : !t.readiness.ready))) &&
+    (!terms.length || terms.every(term=>model.searchIndex.get(t.id)?.includes(term))));
+  const order=$('#sort').value;
+  const date=t=>Date.parse(t.created)||0;
+  const byNewest=(a,b)=>date(b)-date(a) || a.id.localeCompare(b.id);
+  return visible.sort(order==='title' ? (a,b)=>a.title.localeCompare(b.title)||byNewest(a,b) :
+    order==='oldest' ? (a,b)=>date(a)-date(b)||a.id.localeCompare(b.id) :
+    order==='ready' ? (a,b)=>Number(Boolean(b.readiness?.ready))-Number(Boolean(a.readiness?.ready))||byNewest(a,b) : byNewest);
+}
+function resetFilters(focus=true) {
+  $('#search').value='';
+  for(const id of ['#project-filter','#status-filter','#ready-filter','#role-filter'])$(id).value='';
+  savePrefs(); if(focus)$('#search').focus();
 }
 function clearFilters() {
-  $('#search').value=''; $('#project-filter').value=''; $('#status-filter').value=''; showTasks(); $('#search').focus();
+  resetFilters();showTasks();showDetail();
+}
+function rail() {
+  if(!model.state)return;
+  const tasks=model.state.tasks, project=$('#project-filter').value, stageFilter=$('#status-filter').value;
+  if(model.railState?.state===model.state && model.railState.project===project && model.railState.stage===stageFilter)return;
+  model.railState={state:model.state,project,stage:stageFilter};
+  const counts={project:new Map(),status:new Map()};
+  for(const t of tasks)for(const key of ['project','status'])counts[key].set(t[key],(counts[key].get(t[key])||0)+1);
+  const active=document.activeElement;
+  const preserve=active?.dataset.railType ? [active.dataset.railType,active.dataset.railValue] : null;
+  const render=(container,type,items,filterId,field)=>{
+    container.replaceChildren();
+    for(const [value,label] of items) {
+      const b=button('',() => {
+        $(filterId).value=value;applyFilters();
+      },'rail-button');
+      b.dataset.railType=type;b.dataset.railValue=value;
+      b.setAttribute('aria-pressed',String($(filterId).value===value));
+      const count=value?(counts[field].get(value)||0):tasks.length;
+      b.append(el('span',label),el('span',count));container.append(b);
+      if(preserve?.[0]===type&&preserve[1]===value)b.focus();
+    }
+  };
+  render($('#project-nav'),'project',[['','All projects'],...model.state.projects.map(x=>[x,x])],'#project-filter','project');
+  render($('#stage-nav'),'stage',[['','All stages'],...phases.map(x=>[x,stage(x)])],'#status-filter','status');
 }
 function showTasks() {
   if (!model.state) return;
-  const visible = visibleTasks(), projects = $('#group').value === 'project';
-  const filtered = Boolean($('#search').value.trim() || $('#status-filter').value || $('#project-filter').value);
-  const limit = model.state.status.total > model.state.tasks.length ? ' · newest '+model.state.tasks.length+' loaded' : '';
-  $('#result-count').textContent = visible.length+' of '+model.state.status.total+' tasks'+limit;
-  $('#clear').hidden = !filtered;
-  const list = $('#tasks'); list.replaceChildren();
-  if (!visible.length) {
-    const empty = el('div',null,'empty-box');
-    empty.append(el('h3',filtered ? 'No matching tasks' : 'Your queue is empty'),
-      hint(filtered ? 'Try a different search, project or stage.' : 'Create a task to record its brief, assign a role and track a review.'));
-    list.append(empty); return;
+  const visible=visibleTasks(), grouping=$('#group').value, projects=grouping==='project';
+  const filtered=activeFilters(), loaded=model.state.tasks.length,total=model.state.status.total;
+  const limit=total>loaded ? ' · '+loaded+' newest loaded' : '';
+  $('#result-count').textContent=visible.length+' of '+total+' tasks'+limit;
+  $('#clear').hidden=!filtered;rail();
+  $('#view-meta').textContent=$('#role-filter').value?'Role: '+$('#role-filter').value:'';
+  const activeCount=['#project-filter','#status-filter','#ready-filter','#role-filter'].filter(id=>Boolean($(id).value)).length;
+  $('#filter-count').textContent=activeCount?'· '+activeCount+' active':'';
+  const list=$('#tasks'); const focused=document.activeElement?.dataset.task;
+  list.replaceChildren();
+  if(!visible.length) {
+    const empty=el('div',null,'empty-box');
+    empty.append(el('h3',filtered?'No matching tasks':'Your queue is empty'),
+      hint(filtered?'Clear or adjust filters to see tasks.':'Create the first task, for example “Review login form”, then claim and review it. Nothing is sent or started.'));
+    if(filtered)empty.append(button('Clear filters',clearFilters,'primary-soft'));
+    else {const add=button('+ New task',createTask,'primary');add.dataset.write='';empty.append(add);}
+    list.append(empty);surfacesBusy();return;
   }
-  const groups = new Map();
-  for (const t of visible) {
-    const key = projects ? t.project : t.status;
-    if (!groups.has(key)) groups.set(key,[]);
-    groups.get(key).push(t);
+  const groups=new Map();
+  for(const t of visible) {
+    const key=grouping==='none'?'':projects?t.project:t.status;
+    if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t);
   }
-  const keys = [...groups.keys()].sort((a,b) => projects ? a.localeCompare(b) : phases.indexOf(a)-phases.indexOf(b));
-  for (const key of keys) {
-    const section=el('div',null,'group'), heading=el('div',null,'group-head');
-    heading.append(el('h3',projects ? key : stage(key)),el('span',groups.get(key).length,'group-count')); section.append(heading);
-    for (const t of groups.get(key)) {
-      const card=button('',() => openTask(t.id),'card');
-      card.dataset.task=t.id; card.setAttribute('aria-pressed',String(model.selected === t.id)); card.setAttribute('aria-controls','detail');
-      const line=el('span',null,'task-line'); line.append(el('strong',t.title),badge(t.status));
-      const facts = [projects ? null : t.project,t.role,t.assignee || 'Unassigned'];
-      if (t.status === 'queued' && t.readiness) facts.push(t.readiness.ready ? 'Ready to claim' : 'Waiting');
-      card.append(line,el('span',facts.filter(Boolean).join(' · '),'card-meta')); section.append(card);
+  const keys=[...groups.keys()].sort((a,b)=>grouping==='none'?0:projects?a.localeCompare(b):phases.indexOf(a)-phases.indexOf(b));
+  for(const key of keys) {
+    const section=el('div',null,'group');
+    if(grouping!=='none') {
+      const heading=el('div',null,'group-head');
+      heading.append(el('h3',projects?key:stage(key)),el('span',groups.get(key).length,'group-count'));section.append(heading);
     }
-    list.append(section);
+    for(const t of groups.get(key)) {
+      const card=button('',()=>openTask(t.id),'card');
+      card.dataset.task=t.id;
+      card.setAttribute('aria-pressed',String(model.selected===t.id));card.setAttribute('aria-controls','detail');
+      const line=el('span',null,'task-line');line.append(el('strong',t.title),badge(t.status));
+      const facts=[projects?null:t.project,t.role,t.assignee||'Unassigned'];
+      card.append(line,el('span',facts.filter(Boolean).join(' · '),'card-meta'));
+      if(t.status==='queued'&&t.readiness)card.append(el('span',t.readiness.ready?'Ready to claim':'Waiting · dependency or scope','readiness'+(t.readiness.ready?'':' readiness-waiting')));
+      section.append(card);
+    }list.append(section);
   }
+  if(focused)[...list.querySelectorAll('[data-task]')].find(b=>b.dataset.task===focused)?.focus();
 }
 function openTask(id) {
   if (!model.byId.has(id)) return;
@@ -136,8 +238,8 @@ function backToList() {
   const row=[...$('#tasks').querySelectorAll('[data-task]')].find(t=>t.dataset.task===model.selected);
   (row || $('#board-heading')).focus();
 }
-function openDialog(title, content) {
-  if (model.busy || model.stale || !model.state || dialog.open) return;
+function openDialog(title, content, readOnly=false) {
+  if (model.busy || (!readOnly && (model.stale || !model.state)) || dialog.open) return;
   $('#dialog-title').textContent=title; $('#dialog-content').replaceChildren(content);
   $('#dialog-status').textContent=''; $('#dialog-status').className='';
   dialog.showModal();
@@ -162,7 +264,7 @@ function field(key, caption, type='text', cfg={}) {
 function pair(a,b) { const x=el('div',null,'pair'); x.append(a,b); return x; }
 function note(text) { return el('p',text,'form-note'); }
 function makeForm(caption, submit, destructive=false) {
-  const form=el('form'); const bar=el('div',null,'actions'); const yes=el('button',caption,destructive ? 'danger' : 'primary');
+  const form=el('form'); const bar=el('div',null,'actions form-actions'); const yes=el('button',caption,destructive ? 'danger' : 'primary');
   yes.type='submit'; bar.append(yes,button('Go back',()=>dialog.close()));
   form.addEventListener('submit',e=>{ e.preventDefault(); if (!model.busy) submit(Object.fromEntries(new FormData(form)),form); });
   return [form,bar];
@@ -178,7 +280,9 @@ async function writeAction(verb, args, {select=false, idle=null}={}) {
     const id=result?.task?.id || result?.id;
     if(select && id) {model.selected=id; $('#workspace').dataset.open='true';}
     dialog.close(); await snapshot();
-    notify(idle && result.task===null ? idle : 'Saved locally.');
+    const hiddenByFilters=select && id && model.byId.has(id) && !visibleTasks().some(t=>t.id===id);
+    if(hiddenByFilters){resetFilters(false);showTasks();showDetail();}
+    notify(idle && result.task===null ? idle : hiddenByFilters?'Saved locally. Filters cleared to show the selected task.':'Saved locally.');
     if(select && id && model.byId.has(id)) $('#task-title').focus();
     else if (args.id && model.byId.has(args.id)) $('#task-title')?.focus();
   } catch(err) {
@@ -189,19 +293,54 @@ async function writeAction(verb, args, {select=false, idle=null}={}) {
   } finally { model.busy=false; surfacesBusy(); }
 }
 function createTask() {
-  const [form,bar]=makeForm('Create task', args=>{
-    args.files=lines(args.files); args.depends_on=lines(args.depends_on);
+  if(!model.state||model.busy||model.stale)return;
+  const [form,bar]=makeForm('Create task',args=>{
+    args.files=lines(args.files);args.depends_on=lines(args.depends_on);
+    delete args.dep_choice;
     writeAction('create',args,{select:true});
   });
   const project=$('#project-filter').value || 'workspace';
+  const [projectLabel,projectInput]=field('project','Project','select',{choices:model.state.projects.map(x=>[x,x]),value:project});
+  const [depsLabel,depsInput]=field('depends_on','Dependency IDs (optional)','textarea',{
+    placeholder:'Task IDs, one per line',help:'Only tasks in this project; they must be accepted (Done) before the new task can be claimed.'});
+  const [depChoiceLabel,depChoice]=field('dep_choice','Choose a dependency from this project','select',{choices:[['','Select a task']]});
+  const items=el('div',null,'dependency-list');
+  const advanced=el('details',null,'advanced-deps');advanced.append(el('summary','Paste dependency IDs (optional)'),depsLabel);
+  const add=button('Add',()=>{
+    if(!depChoice.value)return;
+    const existing=lines(depsInput.value);
+    if(!existing.includes(depChoice.value))depsInput.value=[...existing,depChoice.value].join('\n');
+    refreshPicker();depChoice.focus();
+  },'primary-soft');
+  function refreshPicker(){
+    const selected=lines(depsInput.value), projectName=projectInput.value, old=depChoice.value;
+    options(depChoice,[['','Select a task'],...model.state.tasks.filter(t=>t.project===projectName&&!selected.includes(t.id))
+      .map(t=>[t.id,t.title+' · '+stage(t.status)])],old);
+    const lock=!depChoice.value || selected.length>=40;
+    add.dataset.locked=String(lock);add.disabled=lock;
+    const wrong=selected.find(id=>model.byId.has(id)&&model.byId.get(id).project!==projectName);
+    depsInput.setCustomValidity(wrong?'Remove dependencies from other projects.':selected.length>40?'Use at most 40 dependencies.':'');
+    if(wrong||selected.length>40)advanced.open=true;
+    items.replaceChildren();
+    for(const id of [...new Set(selected)]){
+      const t=model.byId.get(id), row=el('div',null,'dependency-item');
+      row.append(el('span',t?t.title+' · '+stage(t.status)+(t.project!==projectName?' · other project':''):id+' · not in loaded list'),
+        button('Remove',()=>{depsInput.value=lines(depsInput.value).filter(x=>x!==id).join('\n');refreshPicker();depChoice.focus();},'quiet'));
+      items.append(row);
+    }
+  }
+  depChoice.addEventListener('change',refreshPicker);depsInput.addEventListener('input',refreshPicker);
+  projectInput.addEventListener('change',refreshPicker);
+  const picker=el('div',null,'dependency-picker');picker.append(depChoiceLabel,add);
+  const constraints=el('div',null,'constraint-box');
+  constraints.append(el('h3','Constraints (optional)'),
+    field('files','File scopes','textarea',{placeholder:'src/components',help:'One relative path per line. Advisory reservations; not operating-system file locks.'})[0],
+    picker,items,advanced);
   form.append(field('title','Task title','text',{required:true,max:180})[0],
     field('description','Work brief','textarea',{required:true,max:16000,placeholder:'Describe the deliverable and how it will be checked.'})[0],
-    pair(field('project','Project','select',{choices:model.state.projects.map(x=>[x,x]),value:project})[0],
-      field('role','Role','select',{choices:model.state.roles.map(x=>[x.id,x.id]),value:'executor'})[0]),
-    field('files','File scopes (optional)','textarea',{placeholder:'src/components',help:'One relative path per line. Overlapping claimed scopes cannot be reserved twice.'})[0],
-    field('depends_on','Dependencies (optional)','textarea',{placeholder:'Task IDs, one per line',help:'Use full IDs from task details. Dependencies must belong to this project.'})[0],
-    note('Creating a local queue entry does not start an agent.'),bar);
-  openDialog('New task',form);
+    pair(projectLabel,field('role','Role','select',{choices:model.state.roles.map(x=>[x.id,x.id]),value:'executor'})[0]),
+    constraints,note('Creating a local queue entry does not start an agent.'),bar);
+  refreshPicker();openDialog('New task',form);
 }
 function manageProject() {
   const [form,bar]=makeForm('Save project',args=>writeAction('project',args));
@@ -221,10 +360,10 @@ function claimNext() {
   const [form,bar]=makeForm('Confirm claim',args=>writeAction('claim-next',{
     agent:args.agent, ...(args.project ? {project:args.project} : {}), ...(args.role ? {role:args.role} : {})
   },{select:true,idle:'No ready task matches those claim filters.'}));
-  form.append(note('Reserves the oldest ready task matching the project and role below. Search and stage filters do not limit this claim. Nothing runs.'),
+  form.append(note('Reserves the oldest ready task matching the project and role below. Search, stage and readiness filters do not limit this claim. Nothing runs.'),
     field('agent','Agent label','text',{required:true,max:100,placeholder:'e.g. worker-1'})[0],
     pair(field('project','Project','select',{choices:[['','All projects'],...model.state.projects.map(x=>[x,x])],value:$('#project-filter').value})[0],
-      field('role','Role','select',{choices:[['','All roles'],...model.state.roles.map(x=>[x.id,x.id])]})[0]),bar);
+      field('role','Role','select',{choices:[['','All roles'],...model.state.roles.map(x=>[x.id,x.id])],value:$('#role-filter').value})[0]),bar);
   openDialog('Claim next ready task',form);
 }
 const ops = {
@@ -289,7 +428,7 @@ async function handoff(t) {
   try {
     const result=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-HQ-CSRF':model.state.csrf},
       body:JSON.stringify({action:'handoff',id:t.id})});
-    const field=el('textarea'); field.readOnly=true; field.id='handoff-output'; field.setAttribute('aria-label','Manual handoff JSON');
+    const field=el('textarea'); field.readOnly=true; field.wrap='soft'; field.id='handoff-output'; field.setAttribute('aria-label','Manual handoff JSON');
     field.value=JSON.stringify(result,null,2);
     const copy=button('Copy JSON',async()=>{
       try { await navigator.clipboard.writeText(field.value); notify('Copied. No message has been sent.',false,true); }
@@ -300,56 +439,139 @@ async function handoff(t) {
   } catch(err) { box.replaceChildren(hint('No handoff was copied or sent.')); notify(errorText(err),true,true); }
   finally { model.busy=false; surfacesBusy(); }
 }
+function metaItem(label,value){
+  const item=el('div',null,'meta-item');item.append(el('small',label),el('strong',value));return item;
+}
 function showDetail() {
-  const d=$('#detail'), t=model.byId.get(model.selected); d.replaceChildren();
+  const d=$('#detail'),t=model.byId.get(model.selected);d.replaceChildren();
   if(!t){
     const blank=el('div',null,'inspector-empty');
-    blank.append(el('p','TASK INSPECTOR','kicker'),el('h2','Select a task'),hint('Choose a task to inspect its brief, dependencies and next actions.')); d.append(blank); return;
+    blank.append(el('span','→','empty-mark'),el('p','TASK INSPECTOR','kicker'),el('h2','Select a task'),
+      hint('Open a task to see whether it is ready, what is blocking it and the next action.'));
+    if(model.state?.tasks.length===0)blank.append(hint('Create the first task from the queue.'));
+    d.append(blank);return;
   }
-  const title=el('h2',t.title); title.id='task-title'; title.tabIndex=-1;
-  const row=el('div',null,'badge-row'); row.append(badge(t.status),el('span',t.project+' / '+t.role,'hint'));
-  d.append(button('← Task list',backToList,'back'),el('p','TASK INSPECTOR','kicker'),title,row,
-    el('p',t.id,'sub-id'),el('p','Assignee: '+(t.assignee || 'Unassigned'),'hint'));
-  const brief=section(d,'Work brief'); brief.append(el('p',t.description,'detail-text'));
-  const ctx=model.state.contexts.find(c=>c.project===t.project);
-  if(ctx?.summary) {const explain=el('details'); explain.append(el('summary','Project brief'),el('p',ctx.summary,'detail-text')); brief.append(explain);}
-  const scopes=section(d,'File scopes');
-  if(t.files.length){ const items=el('ul',null,'scope-list'); for(const f of t.files) items.append(el('li',f)); scopes.append(items); }
-  else scopes.append(hint('No file scopes specified.'));
-  const controls=section(d,'Next actions');
-  if(t.status==='queued' && t.readiness) {
-    controls.append(hint(t.readiness.ready ? 'Ready to claim at last refresh. The server rechecks before reserving.' : 'Cannot claim at last refresh:'));
-    if(!t.readiness.ready) {const ul=el('ul',null,'issues'); for(const r of t.readiness.reasons || [])ul.append(el('li',reasonText(r))); controls.append(ul);}
-  } else if(t.status==='in_review') controls.append(hint('A different reviewer label must accept the result or request changes.'));
-  else if(['done','cancelled'].includes(t.status)) controls.append(hint('This task has no further state transitions.'));
-  if(t.result) {controls.append(el('h4',t.status==='in_review'?'Submitted result':'Last submitted result'),el('p',t.result,'detail-text'));}
+  const title=el('h2',t.title);title.id='task-title';title.tabIndex=-1;
+  const row=el('div',null,'badge-row');row.append(badge(t.status),el('span',t.project+' / '+t.role,'hint'));
+  const idLine=el('div',null,'id-line'),idText=el('p',t.id,'sub-id');
+  const copy=button('Copy task ID',async()=>{
+    try{await navigator.clipboard.writeText(t.id);notify('Task ID copied locally.');}
+    catch{const sel=window.getSelection();const range=document.createRange();range.selectNodeContents(idText);sel.removeAllRanges();sel.addRange(range);notify('Task ID selected. Copy it with your device’s Copy command.');}
+  },'quiet');
+  idLine.append(idText,copy);
+  const meta=el('div',null,'meta-grid');meta.append(metaItem('Assignee',t.assignee||'Unassigned'),metaItem('Role',t.role),
+    metaItem('File scopes',String(t.files.length)),metaItem('Dependencies',String(t.depends_on.length)));
+  d.append(button('← Task list',backToList,'back'),el('p','TASK INSPECTOR','kicker'),title,row,idLine,meta);
+  const preview=String(t.description||'').trim();
+  const longBrief=preview.length>150;
+  if(longBrief){
+    d.append(el('h3','Work brief','brief-title'),el('p',preview.slice(0,150)+'…','brief-preview'),button('Read full brief',()=>{
+      $('#full-brief').focus();$('#full-brief').scrollIntoView({block:'start'});
+    },'quiet brief-link'));
+  }else if(preview)d.append(el('h3','Work brief','brief-title'),el('p',preview,'brief-preview'));
+  if(!visibleTasks().some(x=>x.id===t.id)){
+    const banner=el('div',null,'filter-alert');banner.append(el('span','Selected task is outside current filters.'),button('Show in list',()=>{
+      resetFilters(false);showTasks();showDetail();$('#task-title').focus();
+    },'quiet'));d.append(banner);
+  }
+  const waiting=t.status==='queued'&&t.readiness?.ready===false;
+  const controls=el('div',null,'action-panel'+(waiting?' waiting':t.status==='in_review'?' review':t.status==='done'?' complete':''));
+  const nextHeading={queued:waiting?'Waiting to claim':t.readiness?.ready?'Ready to claim':'Claim task',claimed:'Claimed · record work',in_review:'Independent review required',
+    blocked:'Marked blocked',done:'Review accepted',cancelled:'Cancelled'}[t.status]||'Next actions';
+  controls.append(el('h3',nextHeading));
+  if(t.status==='queued'&&t.readiness){
+    controls.append(hint(t.readiness.ready?'Ready to claim at last refresh. The server rechecks before reserving.':'Cannot claim at last refresh:'));
+    if(waiting){
+      const ul=el('ul',null,'issues');
+      for(const r of t.readiness.reasons||[]){
+        const li=el('li',reasonText(r));const target=model.byId.get(r.task_id);
+        if(target&&target.id!==t.id)li.append(document.createTextNode(' '),button('Open blocker',()=>openTask(target.id),'quiet'));
+        ul.append(li);
+      }controls.append(ul);
+    }
+  }else if(t.status==='claimed')controls.append(hint('Record voluntary progress or submit a result. The file scopes remain reserved.'));
+  else if(t.status==='in_review')controls.append(hint('A different reviewer label must accept the result or request changes.'));
+  else if(t.status==='blocked')controls.append(hint('The assignee and file reservations were released. Requeue when work can resume.'));
+  else if(['done','cancelled'].includes(t.status))controls.append(hint('This task has no further state transitions.'));
+  if(t.result){
+    const result=el('div',null,'result-block');result.append(el('h4',t.status==='in_review'?'Submitted result':'Last submitted result'),el('p',t.result,'detail-text'));controls.append(result);
+  }
   const verbs={queued:['claim','cancel'],claimed:['report','submit','block'],in_review:['accept','changes'],blocked:['requeue','cancel']};
   const actions=el('div',null,'actions');
-  for(const [i,key] of (verbs[t.status] || []).entries()){
+  for(const [i,key] of (verbs[t.status]||[]).entries()){
     const b=button(ops[key][0],()=>actionDialog(key,t),key==='cancel'?'danger':i===0?'primary':'');
-    b.dataset.write=''; if(key==='claim' && t.readiness?.ready===false) b.dataset.locked='true'; actions.append(b);
+    b.dataset.write='';if(key==='claim'&&waiting)b.dataset.locked='true';actions.append(b);
   }
-  const h=button('Preview handoff',()=>handoff(t)); h.dataset.write=''; actions.append(h); controls.append(actions);
+  const h=button('Preview handoff',()=>handoff(t));h.dataset.write='';actions.append(h);controls.append(actions);d.append(controls);
+  const ctx=model.state.contexts.find(c=>c.project===t.project);
+  if(longBrief){
+    const brief=section(d,'Full work brief');brief.id='full-brief';brief.tabIndex=-1;brief.append(el('p',t.description,'detail-text'));
+  }
+  if(ctx?.summary){
+    const project=el('details',null,'section');project.append(el('summary','Project brief'),el('p',ctx.summary,'detail-text'));d.append(project);
+  }
+  const scopes=section(d,'File scopes');
+  if(t.files.length){const items=el('ul',null,'scope-list');for(const f of t.files)items.append(el('li',f));scopes.append(items);}
+  else scopes.append(hint('No file scopes specified.'));
   showRelations(d,t);
-  if(t.notes.length) {
-    const s=section(d,'Task notes'),ol=el('ol',null,'notes'); for(const n of t.notes) ol.append(el('li',n.actor+' · '+(n.kind || 'note')+' · '+n.text)); s.append(ol);
+  if(t.notes.length){
+    const sec=section(d,'Task notes'),ol=el('ol',null,'notes');for(const n of t.notes)ol.append(el('li',n.actor+' · '+(n.kind||'note')+' · '+n.text));sec.append(ol);
   }
   surfacesBusy();
 }
 options($('#status-filter'),[['','All stages'],...phases.map(p=>[p,stage(p)])]);
+const initialPrefs=readPrefs();
+for(const [key,value] of Object.entries(initialPrefs))if(key!=='role')$(prefControls[key]).value=value;
+applyDensity();
 function applyFilters() {
-  if (model.selected && !visibleTasks().some(t=>t.id===model.selected)) {
-    model.selected=''; $('#workspace').dataset.open='false'; showDetail();
+  if(!model.state)return;
+  if(model.selected&&!visibleTasks().some(t=>t.id===model.selected)){
+    model.selected='';$('#workspace').dataset.open='false';showDetail();
   }
-  showTasks();
+  savePrefs();showTasks();
 }
-for(const id of ['#project-filter','#status-filter']) $(id).addEventListener('change',applyFilters);
-$('#group').addEventListener('change',showTasks);
+for(const id of ['#project-filter','#status-filter','#ready-filter','#role-filter'])$(id).addEventListener('change',applyFilters);
+for(const id of ['#group','#sort','#density','#shortcut-mode'])$(id).addEventListener('change',()=>{applyDensity();savePrefs();showTasks();});
 $('#search').addEventListener('input',applyFilters);
+$('#reset-view').addEventListener('click',()=>{
+  for(const [key,values] of Object.entries(prefSchema))$(prefControls[key]).value=values[0];
+  applyDensity();savePrefs();applyFilters();$('#view-settings').open=false;$('#search').focus();
+});
 $('#clear').addEventListener('click',clearFilters);
+$('#filter-toggle').addEventListener('click',()=>{const b=$('#filter-toggle');b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'));});
 $('#refresh').addEventListener('click',refresh);
 $('#new-button').addEventListener('click',createTask);
 $('#new-project').addEventListener('click',manageProject);
 $('#next').addEventListener('click',claimNext);
-$('.skip').addEventListener('click',()=>{ $('#workspace').dataset.open='false'; });
+function showShortcuts() {
+  const content=el('div'),list=el('ul',null,'shortcut-list');
+  for(const [label,k] of [['Find a task','/'],['New task','N'],['Refresh','R'],['Move between task cards','↑ / ↓'],['Open focused card','Enter'],['Keyboard shortcuts','?']]){
+    const li=el('li');li.append(el('span',label),el('kbd',k));list.append(li);
+  }
+  content.append(list,note('Shortcuts never submit, claim, review or cancel work. Text fields and open dialogs keep their normal keyboard behavior. Disable letter shortcuts in View & more filters.'));
+  openDialog('Keyboard shortcuts',content,true);
+}
+$('#shortcuts').addEventListener('click',showShortcuts);
+function focusSearch() {
+  if($('#workspace').dataset.open==='true' && window.matchMedia('(max-width:760px)').matches)$('#workspace').dataset.open='false';
+  $('#search').focus();
+}
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||dialog.open)return;
+  const target=e.target, field=target instanceof Element && target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])');
+  const cards=[...$('#tasks').querySelectorAll('[data-task]')];
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&(target===$('#search')||target?.dataset?.task)){
+    const i=cards.indexOf(target),next=target===$('#search')?(e.key==='ArrowDown'?0:cards.length-1):Math.max(0,Math.min(cards.length-1,i+(e.key==='ArrowDown'?1:-1)));
+    if(cards[next]&&($('#workspace').dataset.open!=='true'||!window.matchMedia('(max-width:760px)').matches)){
+      e.preventDefault();cards[next].focus();
+    }return;
+  }
+  if(field||e.repeat||$('#shortcut-mode').value==='off')return;
+  const k=e.key.toLowerCase();
+  if(k==='/'){e.preventDefault();focusSearch();}
+  else if(k==='n'&&!$('#new-button').disabled){e.preventDefault();createTask();}
+  else if(k==='r'&&!model.busy){e.preventDefault();refresh();}
+  else if(k==='?'){e.preventDefault();showShortcuts();}
+});
+$('.skip').addEventListener('click',()=>{$('#workspace').dataset.open='false';});
 refresh();
