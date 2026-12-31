@@ -19,11 +19,11 @@ Small, reproducible contributions are welcome. Prefer a fixture or scenario that
 
 ## Issues and pull requests
 
-The following issue and PR templates are available in the Git checkout, not in a portable runtime ZIP.
+The following Markdown templates are available in the Git checkout and the portable release ZIP. Automated GitHub workflows, where present, are kept in the Git checkout.
 
-- Use the bug report template (`.github/ISSUE_TEMPLATE/bug_report.md`) for a reproducible failure.
-- A feature request (`.github/ISSUE_TEMPLATE/feature_request.md`) should describe a real coordination problem, not just a feature name or a speculative metric.
-- Use the PR checklist (`.github/PULL_REQUEST_TEMPLATE.md`) to state what you changed, what you actually checked, and what remains uncertain.
+- Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md) for a reproducible failure.
+- A [feature request](.github/ISSUE_TEMPLATE/feature_request.md) should describe a real coordination problem, not just a feature name or a speculative metric.
+- Use the [PR checklist](.github/PULL_REQUEST_TEMPLATE.md) to state what you changed, what you actually checked, and what remains uncertain.
 - Do not post suspected vulnerability details, credentials or private records publicly; see [SECURITY.md](SECURITY.md).
 
 Useful contributions include regression tests for dependency ordering and scope claims, actionable UI error feedback, clearer local docs and new synthetic examples. Check [the roadmap](docs/ROADMAP.md) before proposing an extensive change.
